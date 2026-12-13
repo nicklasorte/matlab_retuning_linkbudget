@@ -97,6 +97,23 @@ classdef test_step2_pairs_se_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(s.rpl_db(k), 90 - 2 + 75 - 2 + 114.99 - 0 - o, AbsTol=1e-9);
         end
 
+        function screenFdrSettingReplacesOtr(testCase)
+            % With run setting se_fdr_db = 0 the screen assumes 0 dB FDR
+            % (no on-tune rejection). A (ASR-9) to B (WSR-88D):
+            % RPL = 90 - 2 + 30 + 45 - 2 + 114.99 - 0 - 0 = 275.99 dB.
+            cfg = testCase.cfg;
+            cfg.settings.se_fdr_db = 0;
+            p = build_pair_list_rev1([], testCase.radars);
+            otr = fdr_type_pairs_rev1([], cfg);
+            s = smooth_earth_screen_rev1([], p, testCase.radars, cfg, otr);
+            k = s.tx_serial == "A" & s.rx_serial == "B";
+            testCase.verifyEqual(s.rpl_db(k), 275.99, AbsTol=1e-9);
+            % 3 dB of assumed FDR lowers every RPL by exactly 3 dB.
+            cfg.settings.se_fdr_db = 3;
+            s3 = smooth_earth_screen_rev1([], p, testCase.radars, cfg, otr);
+            testCase.verifyEqual(s3.rpl_db, s.rpl_db - 3, AbsTol=1e-9);
+        end
+
         function decisionMatchesAreaModeLoss(testCase)
             % Independent check: the in/out flag equals itm_area_rev1 loss
             % at the pair distance < RPL, with N0 from the P.452 map at the
