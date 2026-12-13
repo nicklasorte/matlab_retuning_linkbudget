@@ -1,0 +1,132 @@
+function [radars, sites, out_csv] = run_inventory_rev1(app, xlsx_file, equip_map_csv, out_folder, opts)
+%run_inventory_rev1  GMF Excel pull -> link budget radar table CSV.
+%
+%   [radars, sites, out_csv] = run_inventory_rev1(app, xlsx_file,
+%   equip_map_csv, out_folder) reads the GMF pull, cleans it, keeps the FAA
+%   ASR and NOAA WSR-88D records, combines records by site, and writes
+%   clean_gmf_<run_id>.csv (one row per record: the radar
+%   parameters the link budget reads) and
+%   clean_gmf_sites_<run_id>.csv (one row per site) to out_folder. out_csv
+%   holds both paths.
+%   out_folder must be under data/ (gitignored); the table holds GMF data.
+%
+%   Name-value options:
+%     exclusion_csv  CSV with a gmf_serial column of records to drop
+%                    (kept in data/; the committed template has no rows)
+%     run_id         text in the output file name (default: timestamp)
+%     system_names_csv  exact equipment name -> system name table (default:
+%                    config/gmf_system_names_rev1.csv in matlab_gmf_functions,
+%                    found from the location of name_systems_rev1)
+%     shared_locations_csv  CSV with location_key and simultaneous columns:
+%                    locations allowed more than one radar site. simultaneous
+%                    false: the radars never operate at the same time
+%                    (training center), so they get a not_simultaneous_group;
+%                    true: they may, and are paired like any others (kept in
+%                    data/; committed template has no rows)
+%     allow_conflicts  false (default) stops with retune:siteConflicts after
+%                    writing clean_gmf_conflicts_<run_id>.csv when a
+%                    location has more than one site; true writes the
+%                    files anyway (for review runs only)
+%
+%   NEXRAD records removed by the site rules are listed in
+%   clean_gmf_dropped_<run_id>.csv with the reason.
+%
+%   Built-ins: readtable, writetable, iskeyword, fullfile, datetime.
+
+arguments
+    app
+    xlsx_file (1,1) string {mustBeFile}
+    equip_map_csv (1,1) string {mustBeFile}
+    out_folder (1,1) string
+    opts.exclusion_csv (1,1) string = ""
+    opts.run_id (1,1) string = string(datetime("now", Format="yyyyMMdd_HHmmss"))
+    opts.system_names_csv (1,1) string = ""
+    opts.shared_locations_csv (1,1) string = ""
+    opts.allow_conflicts (1,1) logical = false
+end
+
+% Header on line 1 always: readtable guesses wrong when every column is text.
+read_csv = @(f) readtable(f, TextType="string", Delimiter=",", ReadVariableNames=true, ...
+    NumHeaderLines=0, VariableNamingRule="preserve");
+equip_map = read_csv(equip_map_csv);
+if strlength(opts.system_names_csv) == 0
+    fn = which("name_systems_rev1");
+    if isempty(fn)
+        error("retune:gmfFunctions", "matlab_gmf_functions isn't on the path (external/matlab_gmf_functions/src).");
+    end
+    opts.system_names_csv = fullfile(fileparts(fn), "..", "config", "gmf_system_names_rev1.csv");
+end
+system_names = read_csv(opts.system_names_csv);
+
+exclude = strings(0, 1);
+if strlength(opts.exclusion_csv) > 0
+    if ~isfile(opts.exclusion_csv)
+        error("retune:exclusionFile", "Exclusion file not found: %s", opts.exclusion_csv);
+    end
+    ex = read_csv(opts.exclusion_csv);
+    if ~ismember("gmf_serial", string(ex.Properties.VariableNames))
+        error("retune:exclusionFile", "Exclusion file %s needs a gmf_serial column.", opts.exclusion_csv);
+    end
+    exclude = ex.gmf_serial;
+end
+
+gmf = read_gmf_excel_rev1(app, xlsx_file);
+gmf = clean_gmf_rev1(app, gmf);
+gmf = name_systems_rev1(app, gmf, system_names);
+sel = select_radars_rev1(app, gmf, equip_map, exclude);
+radars = build_radar_table_rev1(app, sel);
+shared = strings(0, 1);
+together = strings(0, 1);
+if strlength(opts.shared_locations_csv) > 0
+    if ~isfile(opts.shared_locations_csv)
+        error("retune:sharedLocation", "Shared locations file not found: %s", opts.shared_locations_csv);
+    end
+    sh = read_csv(opts.shared_locations_csv);
+    if ~all(ismember(["location_key", "simultaneous"], string(sh.Properties.VariableNames)))
+        error("retune:sharedLocation", "File %s needs location_key and simultaneous columns.", opts.shared_locations_csv);
+    end
+    sim = lower(string(sh.simultaneous));
+    if ~all(ismember(sim, ["true", "false"]))
+        error("retune:sharedLocation", "simultaneous must be true or false in %s.", opts.shared_locations_csv);
+    end
+    shared = sh.location_key(sim == "false");
+    together = sh.location_key(sim == "true");
+end
+[radars, conflicts, dropped] = apply_site_rules_rev1(app, radars, equip_map, shared, together);
+
+if ~isfolder(out_folder)
+    mkdir(out_folder);
+end
+if height(dropped) > 0
+    writetable(dropped, fullfile(out_folder, "clean_gmf_dropped_" + opts.run_id + ".csv"));
+end
+if height(conflicts) > 0
+    conflict_csv = fullfile(out_folder, "clean_gmf_conflicts_" + opts.run_id + ".csv");
+    writetable(conflicts, conflict_csv);
+    if ~opts.allow_conflicts
+        error("retune:siteConflicts", ...
+            "%d records break a site rule; review %s and add the records not used to the exclusion CSV.", ...
+            height(conflicts), conflict_csv);
+    end
+    lb_log_rev1(app, "Conflicts allowed for this run; see " + conflict_csv);
+end
+sites = build_radar_sites_rev1(app, radars);
+
+names = [string(radars.Properties.VariableNames), string(sites.Properties.VariableNames)];
+if any(iskeyword(names))
+    error("retune:keywordColumn", "Column name is a MATLAB keyword: %s", ...
+        strjoin(names(iskeyword(names)), ", "));
+end
+
+out_csv = [fullfile(out_folder, "clean_gmf_" + opts.run_id + ".csv"); ...
+    fullfile(out_folder, "clean_gmf_sites_" + opts.run_id + ".csv")];
+writetable(radars, out_csv(1));
+writetable(sites, out_csv(2));
+
+summary = groupcounts(radars, "radar_type");
+for k = 1:height(summary)
+    lb_log_rev1(app, sprintf("  %s: %d records at %d sites", summary.radar_type(k), ...
+        summary.GroupCount(k), sum(sites.radar_type == summary.radar_type(k))));
+end
+lb_log_rev1(app, "Wrote " + strjoin(out_csv, " and "));
+end

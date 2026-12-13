@@ -1,0 +1,8 @@
+# Public repo: no GMF data. Pulls, extracts, and outputs stay out of git.
+data/
+*.xlsx
+*.xls
+*.mat
+*.asv
+# Repos pulled by setup_linkbudget_rev1 (config/dependencies_rev1.csv)
+external/

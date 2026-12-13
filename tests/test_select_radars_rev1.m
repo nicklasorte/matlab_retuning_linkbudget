@@ -1,0 +1,91 @@
+classdef test_select_radars_rev1 < matlab.unittest.TestCase
+    %TEST_SELECT_RADARS_REV1 Unit tests for select_radars_rev1.
+
+    properties
+        gmf
+        equip_map
+    end
+
+    methods (TestClassSetup)
+        function add_paths(testCase)
+            here = fileparts(mfilename("fullpath"));
+            root = fullfile(here, "..");
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
+            % GMF functions and synthetic records: matlab_gmf_functions,
+            % pulled into external/ by setup_linkbudget_rev1.
+            setup_linkbudget_rev1(add_paths=false);
+            gmf_dir = fullfile(root, "external", "matlab_gmf_functions");
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(gmf_dir, "src")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(gmf_dir, "tests")));
+        end
+    end
+
+    methods (TestMethodSetup)
+        function load_inputs(testCase)
+            here = fileparts(mfilename("fullpath"));
+            testCase.equip_map = readtable(fullfile(here, "fixtures", "config", ...
+                "gmf_equipment_map_rev1.csv"), TextType="string", Delimiter=",");
+            testCase.gmf = synthetic_named_gmf_rev1();
+        end
+    end
+
+    methods (Test)
+        function keepsExpectedRecords(testCase)
+            sel = select_radars_rev1([], testCase.gmf, testCase.equip_map);
+            expected = "FAA 0000" + ["01"; "02"; "03"; "04"; "11"; "12"];
+            expected = [expected(1:4); "C   000005"; "C   000006"; expected(5:6)];
+            testCase.verifyEqual(sort(sel.SER), sort(expected));
+        end
+
+        function radarTypes(testCase)
+            sel = select_radars_rev1([], testCase.gmf, testCase.equip_map);
+            sel = sortrows(sel, "SER");
+            testCase.verifyEqual(sel.RadarType, ...
+                ["WSR-88D"; "WSR-88D"; "ASR-9"; "ASR-9"; "ASR-11"; "ASR-11"; "ASR-8"; "ASR-8"]);
+            testCase.verifyEqual(sel.Family, [repmat("NEXRAD", 2, 1); repmat("ATC", 6, 1)]);
+        end
+
+        function dropsNonGovernmentAndCanada(testCase)
+            sel = select_radars_rev1([], testCase.gmf, testCase.equip_map);
+            testCase.verifyFalse(any(contains(sel.SER, ["NG", "CAN"])));
+        end
+
+        function dropsLabBuiltAndOtherAgencies(testCase)
+            sel = select_radars_rev1([], testCase.gmf, testCase.equip_map);
+            testCase.verifyFalse(any(ismember(sel.SER, ["C   000007", "AF  000010", "FAA 000013"])));
+        end
+
+        function exclusionList(testCase)
+            sel = select_radars_rev1([], testCase.gmf, testCase.equip_map, ["FAA 000001"; "C   000006"]);
+            testCase.verifyEqual(height(sel), 6);
+            testCase.verifyFalse(any(ismember(sel.SER, ["FAA 000001", "C   000006"])));
+        end
+
+        function ambiguousMapErrors(testCase)
+            map2 = [testCase.equip_map; testCase.equip_map(2, :)];
+            testCase.verifyError(@() select_radars_rev1([], testCase.gmf, map2), ...
+                "retune:ambiguousEquipment");
+        end
+
+        function unknownNameInScopeErrors(testCase)
+            g = testCase.gmf;
+            g.SystemName(g.SER == "FAA 000001") = "";
+            g.EquipName(g.SER == "FAA 000001") = "NEWASR";
+            testCase.verifyError(@() select_radars_rev1([], g, testCase.equip_map), ...
+                "retune:unknownSystemName");
+        end
+
+        function unknownNameOutOfScopeIgnored(testCase)
+            g = testCase.gmf;
+            g.SystemName(g.SER == "AF  000010") = "";
+            sel = select_radars_rev1([], g, testCase.equip_map);
+            testCase.verifyEqual(height(sel), 8);
+        end
+
+        function uncleanedInputErrors(testCase)
+            testCase.verifyError(@() select_radars_rev1([], make_synthetic_gmf_rev1(), ...
+                testCase.equip_map), "retune:gmfColumns");
+        end
+    end
+end

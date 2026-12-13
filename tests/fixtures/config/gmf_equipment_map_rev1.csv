@@ -1,0 +1,5 @@
+radar_type,family,agency_short,service_contains,n_frequencies,freq_rule,source,verify_flag
+ASR-8,ATC,FAA,Aeronautical Radionavigation,2,all,synthetic test fixture (made-up values),
+ASR-9,ATC,FAA,Aeronautical Radionavigation,2,all,synthetic test fixture (made-up values),
+ASR-11,ATC,FAA,Aeronautical Radionavigation,2,all,synthetic test fixture (made-up values),
+WSR-88D,NEXRAD,Commerce,Meteorological Aids,1,one_operating,synthetic test fixture (made-up values),

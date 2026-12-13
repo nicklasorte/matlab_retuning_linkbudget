@@ -1,0 +1,2 @@
+name,url,ref,paths,purpose,source
+matlab_gmf_functions,https://github.com/nicklasorte/matlab_gmf_functions.git,028b655,src;tests,"GMF reading, cleaning, and system naming; tests folder holds the synthetic GMF records",nicklasorte/matlab_gmf_functions main

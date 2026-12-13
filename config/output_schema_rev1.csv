@@ -1,0 +1,81 @@
+column,unit,type,group,description,source_or_formula
+run_id,,string,Run,Run label; matches the run metadata file,Run settings
+code_commit,,string,Run,Git commit of the link budget code that wrote the row,git rev-parse
+config_version,,string,Run,"Version tag of the config tables used (transmitters, receivers, curves, antennas, I/N)",config/ file names
+pair_id,,string,Run,Directed pair key: tx_index-rx_index,"tx_index, rx_index"
+category,,string,Run,"colocated, cosited, on_tune_ok, or icm (needed a separation search); pairs beyond their smooth-earth limit get no row",Piece 6 order of checks
+tx_index,,integer,Transmitter,Row of the transmitter in the radar table,Radar table
+tx_gmf_serial,,string,Transmitter,GMF agency serial number of the transmitter record,GMF
+tx_city,,string,Transmitter,GMF city,GMF
+tx_state,,string,Transmitter,GMF state,GMF
+tx_radar_type,,string,Transmitter,"ASR-8, ASR-9, ASR-11, GPN-27, GPN-30, or WSR-88D",GMF equipment name mapped by link_budget/config/radar_systems
+tx_family,,string,Transmitter,ATC or NEXRAD,link_budget/config/radar_systems
+tx_lat_deg,degrees,double,Transmitter,"Latitude, WGS 84",GMF
+tx_lon_deg,degrees,double,Transmitter,"Longitude, WGS 84",GMF
+tx_ant_height_m,m,double,Transmitter,Antenna height above ground,GMF
+tx_gmf_freq_mhz,MHz,double,Transmitter,Current GMF frequency of this transmitter record,GMF
+rx_index,,integer,Receiver,Row of the receiver in the radar table,Radar table
+rx_gmf_serial,,string,Receiver,GMF agency serial number of the receiver record,GMF
+rx_city,,string,Receiver,GMF city,GMF
+rx_state,,string,Receiver,GMF state,GMF
+rx_radar_type,,string,Receiver,"ASR-8, ASR-9, ASR-11, GPN-27, GPN-30, or WSR-88D",link_budget/config/radar_systems
+rx_family,,string,Receiver,ATC or NEXRAD,link_budget/config/radar_systems
+rx_lat_deg,degrees,double,Receiver,"Latitude, WGS 84",GMF
+rx_lon_deg,degrees,double,Receiver,"Longitude, WGS 84",GMF
+rx_ant_height_m,m,double,Receiver,Antenna height above ground,GMF
+rx_gmf_freq_mhz,MHz,double,Receiver,Current GMF frequency of this receiver record,GMF
+distance_km,km,double,Geometry,"Great-circle distance, transmitter to receiver","distance(), WGS 84"
+az_tx_to_rx_deg,degrees,double,Geometry,Azimuth from transmitter to receiver,"azimuth(), WGS 84"
+az_rx_to_tx_deg,degrees,double,Geometry,Azimuth from receiver to transmitter,"azimuth(), WGS 84"
+se_limit_km,km,double,Screen,Smooth-earth distance limit for this transmitter type and receiver type; only pairs closer than this get a row,Piece 3
+pathloss_model,,string,Path loss,"Propagation model and version: ITM v1.4 (matlab_itm), or FSPL for paths under 1 km",Piece 4
+pathloss_freq_mhz,MHz,double,Path loss,Frequency used for the path loss,Run settings
+itm_reliability_pct,percent,double,Path loss,ITM time variability (reliability): set in run settings; blank when pathloss_model is FSPL,link_budget/config/run_settings
+itm_confidence_pct,percent,double,Path loss,ITM situation variability (confidence); blank when pathloss_model is FSPL,link_budget/config/run_settings
+itm_polarization,,string,Path loss,vertical or horizontal; blank when pathloss_model is FSPL,link_budget/config/run_settings
+itm_permittivity,,double,Path loss,Relative permittivity of the ground; blank when pathloss_model is FSPL,link_budget/config/run_settings
+itm_conductivity_s_per_m,S/m,double,Path loss,Ground conductivity; blank when pathloss_model is FSPL,link_budget/config/run_settings
+itm_refractivity_n,N-units,double,Path loss,Surface refractivity for this path; blank when pathloss_model is FSPL,matlab_itm
+itm_climate,,string,Path loss,Radio climate for this path; blank when pathloss_model is FSPL,matlab_itm
+terrain_source,,string,Path loss,Terrain data set and profile spacing; blank when pathloss_model is FSPL,matlab_itm
+pathloss_db,dB,double,Path loss,"Basic transmission loss, transmitter to receiver: ITM, or free-space path loss 32.45 + 20 log10(f MHz) + 20 log10(d km) for paths under 1 km",Piece 4
+prop_mode,,string,Path loss,"ITM propagation mode (line of sight, diffraction, troposcatter)",Piece 4
+takeoff_tx_deg,degrees,double,Path loss,"Elevation angle at the transmitter toward the receiver (from ITM; for FSPL rows, from the antenna heights and distance)",Piece 4
+takeoff_rx_deg,degrees,double,Path loss,"Elevation angle at the receiver toward the transmitter (from ITM; for FSPL rows, from the antenna heights and distance)",Piece 4
+tx_ant_model,,string,Antenna coupling,Transmitter antenna gain model,link_budget/config/radar_systems
+tx_mainbeam_gain_dbi,dBi,double,Antenna coupling,Transmitter mainbeam gain,link_budget/config/radar_systems
+tx_scan_rate_rpm,rpm,double,Antenna coupling,Transmitter antenna scan rate,link_budget/config/radar_systems
+rx_ant_model,,string,Antenna coupling,Receiver antenna gain model,link_budget/config/radar_systems
+rx_mainbeam_gain_dbi,dBi,double,Antenna coupling,Receiver mainbeam gain,link_budget/config/radar_systems
+rx_scan_rate_rpm,rpm,double,Antenna coupling,Receiver antenna scan rate,link_budget/config/radar_systems
+mac_method,,string,Antenna coupling,"Method for mutual antenna coupling, for example MACD (mutual_antenna_gain)",Piece 5
+mac_percentile_pct,percent,double,Antenna coupling,"Percentile of the coupling distribution used for this pair; an input per pair, default 99.99 percent",link_budget/config/pair_inputs
+mac_dbi,dBi,double,Antenna coupling,"Mutual antenna coupling not exceeded at mac_percentile_pct, using takeoff_tx_deg and takeoff_rx_deg",Piece 5
+tx_peak_power_dbm,dBm,double,Transmitter terms,Transmitter peak power,link_budget/config/radar_systems
+tx_loss_db,dB,double,Transmitter terms,Transmitter system loss,link_budget/config/radar_systems
+tx_emission_curve_id,,string,Transmitter terms,Transmitter emission mask used for FDR,link_budget/config/tx_emission_masks
+rx_loss_db,dB,double,Receiver terms,Receiver system loss,link_budget/config/radar_systems
+rx_bandwidth_mhz,MHz,double,Receiver terms,Receiver IF bandwidth,link_budget/config/radar_systems
+rx_noise_figure_db,dB,double,Receiver terms,Receiver noise figure,link_budget/config/radar_systems
+rx_noise_dbm,dBm,double,Receiver terms,Receiver noise floor N,"link_budget/config/radar_systems, or link budget paper equation 2"
+rx_selectivity_curve_id,,string,Receiver terms,Receiver selectivity curve used for FDR,link_budget/config/rx_selectivity
+fdr_curve_id,,string,FDR,Key into the FDR curve file for this transmitter type and receiver type,Piece 2: FDR_itu_337 from the emission mask and selectivity curve
+fdr_kind,,string,FDR,average: SM.337 average FDR from FDR_itu_337,link_budget/config/run_settings
+otr_db,dB,double,FDR,On-tune rejection: FDR at 0 MHz offset,Piece 2
+in_kind,,string,I/N,"peak or average, and single-entry; must match fdr_kind",Run settings
+in_db,dB,double,I/N,I/N threshold for this pair,link_budget/config/pair_inputs
+in_source,,string,I/N,"Source of in_db: the pair inputs table default, or a pair override",link_budget/config/pair_inputs
+i_n_no_fdr_db,dB,double,Result,I/N before FDR = tx_peak_power_dbm - tx_loss_db + mac_dbi - pathloss_db - rx_loss_db - rx_noise_dbm,Equation 1 without FDR
+icm_on_tune_db,dB,double,Result,On-tune margin = i_n_no_fdr_db - otr_db - in_db; 0 or less means no separation needed,Link budget paper equation 6
+delta_f_current_mhz,MHz,double,Current,Current offset = tx_gmf_freq_mhz - rx_gmf_freq_mhz,GMF
+fdr_current_db,dB,double,Current,FDR at the current offset,Piece 2
+i_n_current_db,dB,double,Current,I/N at current frequencies = i_n_no_fdr_db - fdr_current_db,Baseline check
+icm_current_db,dB,double,Current,Margin at current frequencies = i_n_current_db - in_db; above 0 means the current pair exceeds its threshold,Link budget paper equation 6
+current_exceeds,,logical,Current,true when icm_current_db > 0 (the pair exceeds its I/N threshold at today's GMF frequencies),icm_current_db
+delta_f_required_mhz,MHz,double,Result,The single required frequency separation: the smallest offset magnitude at which I/N stays at or below in_db on both sides of the receiver frequency; the GA constraint,Piece 6
+fdr_at_rfs_db,dB,double,Check,FDR at delta_f_required_mhz on the side that sets it (the smaller FDR of the two sides),Piece 2
+i_n_at_rfs_db,dB,double,Check,I/N at the required separation = i_n_no_fdr_db - fdr_at_rfs_db,Check
+margin_at_rfs_db,dB,double,Check,in_db - i_n_at_rfs_db; must be 0 or more,Check
+pair_offset_mhz,MHz,double,Colocated,For two records of one radar: the pair offset the analyst provides for each system,link_budget/link_budget/config/radar_systems
+pair_offset_rule,,string,Colocated,fixed or minimum; decision D5,link_budget/config/radar_systems
+notes,,string,Run,"Warnings for this row, for example a path under 1 km or an ITM validity warning",All pieces
