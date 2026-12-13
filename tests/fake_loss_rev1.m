@@ -5,6 +5,9 @@ loss_db = 100 + tx(:, 3) + 2*rx(:, 3);
 elev_deg = [tx(:, 3), rx(:, 3)]/100;
 mode_code = ones(size(tx, 1), 1);
 f = getenv("PL_FAKE_COUNT");
+if f == ""
+    return    % pool workers don't have the test's counter file
+end
 n = 0;
 if isfile(f)
     n = str2double(strtrim(fileread(f)));
