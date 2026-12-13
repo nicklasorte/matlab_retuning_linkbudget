@@ -21,11 +21,10 @@ names = "rx_" + piece_file_key_rev1(pieces.rx_key);
 loss = NaN(height(map), 1);
 el_tx = NaN(height(map), 1);
 el_rx = NaN(height(map), 1);
-refuse = @(t, ~) error("retune:pieceIncomplete", "A piece is missing %d paths; run run_rx_pieces_rev1 first.", size(t, 1));
 for p = 1:height(pieces)
     tx = pieces.tx{p};
     res = pathloss_cache_rev1([], tx, repmat(pieces.rx(p, :), size(tx, 1), 1), sig, cache_dir, ...
-        compute_fn=refuse, cache_name=names(p));
+        compute_fn=@refuse, cache_name=names(p));
     in_p = find(map.piece == p);
     loss(in_p) = res.loss_db(map.tx_index(in_p));
     el_tx(in_p) = res.elev_tx_deg(map.tx_index(in_p));
@@ -34,4 +33,9 @@ end
 r = table(map.screen_row, map.piece, loss, el_tx, el_rx, ...
     VariableNames=["screen_row", "piece", "pathloss_db", "elev_tx_deg", "elev_rx_deg"]);
 lb_log_rev1(app, sprintf("Collected path loss for %d pairs from %d pieces", height(r), height(pieces)));
+end
+
+% -------------------------------------------------------------------------
+function [loss_db, elev_deg, mode_code] = refuse(tx, ~) %#ok<STOUT> errors before returning
+error("retune:pieceIncomplete", "A piece is missing %d paths; run run_rx_pieces_rev1 first.", size(tx, 1));
 end
