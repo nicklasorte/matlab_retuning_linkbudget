@@ -1,2 +1,4 @@
 name,url,ref,paths,purpose,source
 matlab_gmf_functions,https://github.com/nicklasorte/matlab_gmf_functions.git,028b655,src;tests,"GMF reading, cleaning, and system naming; tests folder holds the synthetic GMF records",nicklasorte/matlab_gmf_functions main
+matlab_itm,https://github.com/nicklasorte/matlab_itm.git,a59880a,.,"ITM v1.4 area and point-to-point modes; ITU-R P.452 N0 map (itm_surface_refractivity_rev1)",nicklasorte/matlab_itm main
+FDR_itu_337,https://github.com/nicklasorte/FDR_itu_337.git,c28de28,src,"ITU-R SM.337 FDR (fdr_sm337_vec_rev1)",nicklasorte/FDR_itu_337 main
