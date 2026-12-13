@@ -7,7 +7,9 @@ function [radars, conflicts, dropped] = apply_site_rules_rev1(app, radars, equip
 %
 %   1. Radar types whose freq_rule in equip_map is one_operating (WSR-88D)
 %      keep one record per site:
-%      a. records whose SUP notes a standby frequency are dropped;
+%      a. records whose SUP notes a standby frequency are dropped; a site
+%         whose records are all standby goes to conflicts (rule
+%         nexrad_all_standby) instead (red team RT-01);
 %      b. of the records left, the first in GMF file order (gmf_row) is
 %         kept. This is the rev2 driver's rule: after merging a site's rows
 %         it kept only the first element (init_start_retuning_2dot7ghz_
@@ -24,7 +26,8 @@ function [radars, conflicts, dropped] = apply_site_rules_rev1(app, radars, equip
 %   Outputs:
 %     radars     records kept, with not_simultaneous_group added (the
 %                location_key at a shared location, "" otherwise)
-%     conflicts  records that break rule 2, with a rule column; the analyst picks
+%     conflicts  records of all-standby sites (rule 1a) and records that
+%                break rule 2, with a rule column; the analyst picks
 %                which to keep (exclusion CSV). Not resolved here.
 %     dropped    records removed by rule 1, with a reason column
 %
@@ -50,11 +53,18 @@ radars.not_simultaneous_group(is_shared) = radars.location_key(is_shared);
 one_types = string(equip_map.radar_type(equip_map.freq_rule == "one_operating"));
 is_one = ismember(radars.radar_type, one_types);
 
-% Rule 1a: standby records.
-drop_sb = is_one & radars.is_standby;
+% Rule 1a: standby records. A site whose records are all standby has no
+% operating record: it goes to conflicts instead of vanishing (RT-01).
+all_sb = false(height(radars), 1);
+if any(is_one)
+    [g, ~] = findgroups(radars.site_id(is_one));
+    site_all_sb = splitapply(@all, radars.is_standby(is_one), g);
+    all_sb(is_one) = site_all_sb(g);
+end
+drop_sb = is_one & radars.is_standby & ~all_sb;
 
 % Rule 1b: first record in GMF file order among those left at each site.
-cand = find(is_one & ~drop_sb);
+cand = find(is_one & ~drop_sb & ~all_sb);
 drop_order = false(height(radars), 1);
 if ~isempty(cand)
     [g, ~] = findgroups(radars.site_id(cand));
@@ -65,14 +75,24 @@ end
 dropped = radars(drop_sb | drop_order, :);
 dropped.reason = repmat("nexrad_standby", height(dropped), 1);
 dropped.reason(drop_order(drop_sb | drop_order)) = "nexrad_not_first_in_gmf";
-radars = radars(~(drop_sb | drop_order), :);
 
-% Rule 2: more than one site at a location that isn't shared.
+standby_only = radars(all_sb, :);
+standby_only.rule = repmat("nexrad_all_standby", height(standby_only), 1);
+radars = radars(~(drop_sb | drop_order | all_sb), :);
+
+% Rule 2: more than one site at a location that isn't shared. The
+% duplicate flag is recomputed from the records left after rule 1 (RT-03).
+radars.dup_location = false(height(radars), 1);
+if height(radars) > 0
+    loc = findgroups(radars.location_key);
+    sites_per_loc = accumarray(loc, radars.site_id, [], @(x) numel(unique(x)));
+    radars.dup_location = sites_per_loc(loc) > 1;
+end
 dup = radars.dup_location & radars.not_simultaneous_group == "" ...
     & ~ismember(radars.location_key, together_keys);
 conflicts = radars(dup, :);
 conflicts.rule = repmat("one_site_per_location", height(conflicts), 1);
-conflicts = sortrows(conflicts, ["location_key", "site_id", "gmf_serial"]);
+conflicts = sortrows([standby_only; conflicts], ["rule", "location_key", "site_id", "gmf_serial"]);
 
 % Recount records per site after the drops.
 if height(radars) > 0
@@ -82,7 +102,7 @@ if height(radars) > 0
 end
 
 lb_log_rev1(app, sprintf("Site rules: dropped %d standby and %d later NEXRAD records; " + ...
-    "%d locations with more than one site; %d records at shared locations", ...
-    sum(drop_sb), sum(drop_order), numel(unique(radars.location_key(dup))), ...
+    "%d all-standby NEXRAD sites; %d locations with more than one site; %d records at shared locations", ...
+    sum(drop_sb), sum(drop_order), numel(unique(standby_only.site_id)), numel(unique(radars.location_key(dup))), ...
     sum(radars.not_simultaneous_group ~= "")));
 end

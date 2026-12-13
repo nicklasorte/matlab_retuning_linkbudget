@@ -1,7 +1,7 @@
-function sel = select_radars_rev1(app, gmf, equip_map, exclude_serials)
+function [sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude_serials)
 %select_radars_rev1  Keep the FAA ASR and NOAA WSR-88D records from named GMF data.
 %
-%   sel = select_radars_rev1(app, gmf, equip_map, exclude_serials) returns
+%   [sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude_serials) returns
 %   the rows of gmf (from name_systems_rev1) that match a row of equip_map
 %   (gmf_equipment_map_rev1.csv), with two added variables:
 %     RadarType  radar type from equip_map (ASR-8, ASR-9, ASR-11, WSR-88D)
@@ -13,7 +13,14 @@ function sel = select_radars_rev1(app, gmf, equip_map, exclude_serials)
 %   row's radar_type. Records whose SER contains NG or CAN, and records in
 %   exclude_serials, are dropped first.
 %
+%   outside counts the named records left out by the service and agency
+%   filter (not NG or CAN, not excluded, with a system name): columns
+%   system_name, agency, service, n_records. It keeps scope decisions
+%   visible (red team RT-07).
+%
 %   Errors:
+%     retune:exclusionUnmatched an exclusion serial matches no GMF record
+%                               (red team RT-02)
 %     retune:unknownSystemName  an in-scope record has no SystemName; add
 %                               its equipment name to gmf_system_names
 %     retune:ambiguousEquipment a record matches two map rows
@@ -35,7 +42,14 @@ if ~isempty(missing)
 end
 
 ser = strtrim(gmf.SER);
-keep = ~contains(ser, ["NG", "CAN"]) & ~ismember(ser, strtrim(exclude_serials));
+exclude_serials = strtrim(exclude_serials);
+unmatched = setdiff(exclude_serials, ser);
+if ~isempty(unmatched)
+    error("retune:exclusionUnmatched", ...
+        "%d exclusion serials match no GMF record (check spacing and digits): %s", ...
+        numel(unmatched), strjoin(unmatched, "; "));
+end
+keep = ~contains(ser, ["NG", "CAN"]) & ~ismember(ser, exclude_serials);
 
 n_map = height(equip_map);
 in_scope = false(height(gmf), n_map);
@@ -63,12 +77,24 @@ if any(n_hit > 1)
 end
 
 rows = n_hit == 1;
+
+% Named records outside the service and agency filter (RT-07).
+out_rows = keep & ~any(in_scope, 2) & gmf.SystemName ~= "";
+if any(out_rows)
+    outside = groupcounts(table(gmf.SystemName(out_rows), gmf.AgencyShort(out_rows), gmf.Service(out_rows), ...
+        VariableNames=["system_name", "agency", "service"]), ["system_name", "agency", "service"]);
+    outside = renamevars(outside(:, 1:4), "GroupCount", "n_records");
+else
+    outside = table(strings(0, 1), strings(0, 1), strings(0, 1), zeros(0, 1), ...
+        VariableNames=["system_name", "agency", "service", "n_records"]);
+end
 [~, map_idx] = max(hit(rows, :), [], 2);
 sel = gmf(rows, :);
 sel.RadarType = string(equip_map.radar_type(map_idx));
 sel.Family = string(equip_map.family(map_idx));
 
-lb_log_rev1(app, sprintf("Selected %d of %d GMF records (%d excluded by serial; %d in scope but another system)", ...
-    height(sel), height(gmf), sum(ismember(ser, strtrim(exclude_serials))), ...
-    sum(any(in_scope, 2) & ~rows)));
+lb_log_rev1(app, sprintf("Selected %d of %d GMF records (%d excluded by serial; " + ...
+    "%d in scope but another system; %d named records outside the service and agency filter)", ...
+    height(sel), height(gmf), sum(ismember(ser, exclude_serials)), ...
+    sum(any(in_scope, 2) & ~rows), sum(out_rows)));
 end

@@ -14,16 +14,20 @@ function radars = build_radar_table_rev1(app, sel)
 %                      key per airport: an airport has one ASR.
 %     site_id          sites numbered 1..N: same radar type, city, state, and
 %                      location rounded to 0.01 deg (rev2 driver grouping;
-%                      rounding forms the key only)
+%                      rounding forms the key only). Rounding cells that
+%                      touch (one cell apart in latitude and longitude) are
+%                      joined, so a site that straddles a rounding line
+%                      stays one site (red team RT-04).
 %     n_records_at_site  records sharing site_id
 %     num_ant_heights  distinct heights in the GMF XAH field
 %     dup_location     more than one site shares location_key (two ASRs at
 %                      one airport, or two NEXRAD sites under one name)
 %
 %   Errors with retune:radarTable when a record lacks a location, a
-%   frequency, or an antenna height.
+%   frequency, or an antenna height, and with retune:duplicateSerial when a
+%   serial appears twice (red team RT-06).
 %
-%   Built-ins: findgroups, accumarray, regexprep, table.
+%   Built-ins: findgroups, accumarray, regexprep, graph, conncomp, table.
 
 arguments
     app
@@ -37,6 +41,13 @@ if any(bad_loc | bad_freq | bad_h)
     error("retune:radarTable", ...
         "%d records lack a location, %d a frequency, %d an antenna height (first serial: %s).", ...
         sum(bad_loc), sum(bad_freq), sum(bad_h), sel.SER(find(bad_loc | bad_freq | bad_h, 1)));
+end
+
+[u_ser, ~, i_ser] = unique(strtrim(sel.SER));
+n_ser = accumarray(i_ser, 1);
+if any(n_ser > 1)
+    error("retune:duplicateSerial", "%d serials appear more than once (first: %s).", ...
+        sum(n_ser > 1), u_ser(find(n_ser > 1, 1)));
 end
 
 n = height(sel);
@@ -57,9 +68,7 @@ if n == 0
     return
 end
 
-% Site key: rev2 grouped by type, city, state, and lat/lon rounded to 2 decimals.
-site_id = findgroups(radars.radar_type, radars.city, radars.state, ...
-    round(radars.lat_deg, 2), round(radars.lon_deg, 2));
+site_id = site_ids(radars);
 counts = accumarray(site_id, 1);
 radars.site_id = site_id;
 radars.n_records_at_site = counts(site_id);
@@ -77,11 +86,29 @@ lb_log_rev1(app, sprintf("Radar table: %d records at %d sites (%d records share 
 end
 
 function c = normalize_city(c)
-% Spell out FT and ST and collapse spaces so DALLAS FT WORTH matches
-% DALLAS FORT WORTH. Built-ins considered: regexprep (used); replace
-% would also change FT inside words.
-c = upper(strtrim(c));
-c = regexprep(c, "\<FT\>\.?", "FORT");
-c = regexprep(c, "\<ST\>\.?", "SAINT");
-c = regexprep(c, "\s+", " ");
+% Punctuation to spaces, then spell out FT, ST, and MT, so DALLAS-FT WORTH
+% matches DALLAS FORT WORTH (red team RT-05). Built-ins considered:
+% regexprep (used); replace would also change FT inside words.
+c = upper(c);
+c = regexprep(c, "[^A-Z0-9]", " ");
+c = regexprep(c, "\<FT\>", "FORT");
+c = regexprep(c, "\<ST\>", "SAINT");
+c = regexprep(c, "\<MT\>", "MOUNT");
+c = strtrim(regexprep(c, "\s+", " "));
+end
+
+function site_id = site_ids(radars)
+% Rev2 site key: type, city, state, and lat/lon rounded to 0.01 deg. Cells
+% of one key that touch (at most one cell apart in each coordinate) are
+% joined. Built-ins considered: findgroups (cells), graph and conncomp
+% (joining touching cells).
+key = findgroups(radars.radar_type, radars.city, radars.state);
+ilat = round(radars.lat_deg*100);
+ilon = round(radars.lon_deg*100);
+[cells, ~, cell_of] = unique([key, ilat, ilon], "rows");
+nc = size(cells, 1);
+[a, b] = find(triu(true(nc), 1) & cells(:, 1) == cells(:, 1)' ...
+    & abs(cells(:, 2) - cells(:, 2)') <= 1 & abs(cells(:, 3) - cells(:, 3)') <= 1);
+comp = conncomp(graph(a, b, [], nc))';
+[~, ~, site_id] = unique(comp(cell_of), "stable");
 end
