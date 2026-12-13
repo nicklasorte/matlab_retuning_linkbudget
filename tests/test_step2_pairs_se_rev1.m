@@ -81,15 +81,15 @@ classdef test_step2_pairs_se_rev1 < matlab.unittest.TestCase
         function rplByHand(testCase)
             % A (ASR-9) to B (WSR-88D), fixture: Pt 90, Lt 2, G 30 + 45
             % (mainbeam), Lr 2, N(WSR) = -198.6 + 10log10(290) +
-            % 10log10(0.5e6) + 2 = -111.613 (rounded to -111.61 in the
-            % fixture), I/N 0, OTR from the FDR curve.
-            % RPL = 90 - 2 + 75 - 2 + 111.61 - 0 - OTR.
+            % 10log10(0.5e6) + 2 = -198.6 + 24.624 + 56.990 + 2 = -114.986
+            % (rounded to -114.99 in the fixture), I/N 0, OTR from the FDR
+            % curve. RPL = 90 - 2 + 75 - 2 + 114.99 - 0 - OTR.
             p = build_pair_list_rev1([], testCase.radars);
             otr = fdr_type_pairs_rev1([], testCase.cfg);
             s = smooth_earth_screen_rev1([], p, testCase.radars, testCase.cfg, otr);
             o = otr.otr_db(otr.tx_type == "ASR-9" & otr.rx_type == "WSR-88D");
             k = s.tx_serial == "A" & s.rx_serial == "B";
-            testCase.verifyEqual(s.rpl_db(k), 90 - 2 + 75 - 2 + 111.61 - 0 - o, AbsTol=1e-9);
+            testCase.verifyEqual(s.rpl_db(k), 90 - 2 + 75 - 2 + 114.99 - 0 - o, AbsTol=1e-9);
         end
 
         function decisionMatchesAreaModeLoss(testCase)
