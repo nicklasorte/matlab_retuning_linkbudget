@@ -23,13 +23,18 @@ function [radars, sites, out_csv] = run_inventory_rev1(app, xlsx_file, equip_map
 %                    (training center), so they get a not_simultaneous_group;
 %                    true: they may, and are paired like any others (kept in
 %                    data/; committed template has no rows)
+%     allowed_root   folder the outputs must be under (for example the
+%                    analysis repo's data/ folder); "" skips the check
+%                    (red team RT-08)
 %     allow_conflicts  false (default) stops with retune:siteConflicts after
 %                    writing clean_gmf_conflicts_<run_id>.csv when a
 %                    location has more than one site; true writes the
 %                    files anyway (for review runs only)
 %
 %   NEXRAD records removed by the site rules are listed in
-%   clean_gmf_dropped_<run_id>.csv with the reason.
+%   clean_gmf_dropped_<run_id>.csv with the reason. Counts of named
+%   radars outside the service and agency filter go to
+%   clean_gmf_outside_scope_<run_id>.csv.
 %
 %   Built-ins: readtable, writetable, iskeyword, fullfile, datetime.
 
@@ -43,6 +48,15 @@ arguments
     opts.system_names_csv (1,1) string = ""
     opts.shared_locations_csv (1,1) string = ""
     opts.allow_conflicts (1,1) logical = false
+    opts.allowed_root (1,1) string = ""
+end
+
+if strlength(opts.allowed_root) > 0
+    under = @(p, root) startsWith(string(fullfile(p)) + filesep, string(fullfile(root)) + filesep);
+    if ~under(out_folder, opts.allowed_root)
+        error("retune:outFolder", "Outputs hold GMF data; out_folder %s must be under %s.", ...
+            out_folder, opts.allowed_root);
+    end
 end
 
 % Header on line 1 always: readtable guesses wrong when every column is text.
@@ -73,7 +87,7 @@ end
 gmf = read_gmf_excel_rev1(app, xlsx_file);
 gmf = clean_gmf_rev1(app, gmf);
 gmf = name_systems_rev1(app, gmf, system_names);
-sel = select_radars_rev1(app, gmf, equip_map, exclude);
+[sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude);
 radars = build_radar_table_rev1(app, sel);
 shared = strings(0, 1);
 together = strings(0, 1);
@@ -97,6 +111,7 @@ end
 if ~isfolder(out_folder)
     mkdir(out_folder);
 end
+writetable(outside, fullfile(out_folder, "clean_gmf_outside_scope_" + opts.run_id + ".csv"));
 if height(dropped) > 0
     writetable(dropped, fullfile(out_folder, "clean_gmf_dropped_" + opts.run_id + ".csv"));
 end
