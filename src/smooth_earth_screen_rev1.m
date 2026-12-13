@@ -5,7 +5,9 @@ function screen = smooth_earth_screen_rev1(app, pairs, radars, cfg, otr, opts)
 %   these columns to the pair table from build_pair_list_rev1:
 %
 %     rpl_db      required path loss, dB:
-%                 Pt - Lt + Gt + Gr - Lr - N - I/N - OTR
+%                 Pt - Lt + Gt + Gr - Lr - N - I/N - FDR, where FDR is
+%                 the run setting se_fdr_db when present (0 dB: no
+%                 rejection assumed) and the on-tune rejection OTR otherwise
 %                 (Pt, Lt, Lr, N from cfg.systems; I/N from cfg.pairs for the
 %                 type pair; OTR from otr, fdr_type_pairs_rev1). With
 %                 se_mag_rule "mainbeam", Gt + Gr is the sum of the two
@@ -73,9 +75,19 @@ if ~all(ok) || ~all(ok_o)
     error("retune:linkBudgetConfig", "A type pair has no pair_inputs or OTR row.");
 end
 [~, io] = ismember(pairs.tx_type + "|" + pairs.rx_type, otr.tx_type + "|" + otr.rx_type);
+% FDR assumed in the screen: run setting se_fdr_db when present (for
+% example 0 dB, no rejection at all), otherwise the on-tune rejection.
+if isfield(s, "se_fdr_db")
+    if ~isnumeric(s.se_fdr_db) || ~isscalar(s.se_fdr_db) || ~isfinite(s.se_fdr_db)
+        error("retune:linkBudgetConfig", "Run setting se_fdr_db must be a number (dB).");
+    end
+    fdr_screen = repmat(s.se_fdr_db, height(pairs), 1);
+else
+    fdr_screen = otr.otr_db(io);
+end
 rpl = sys.tx_peak_power_dbm(it) - sys.tx_loss_db(it) + sys.mainbeam_gain_dbi(it) ...
     + sys.mainbeam_gain_dbi(ir) - sys.rx_loss_db(ir) - sys.rx_noise_dbm(ir) ...
-    - cfg.pairs.in_db(ip) - otr.otr_db(io);
+    - cfg.pairs.in_db(ip) - fdr_screen;
 
 % --- Midpoint refractivity (ITU-R P.452 N050), as itm_pathloss_rev1.
 ell = wgs84Ellipsoid("km");
