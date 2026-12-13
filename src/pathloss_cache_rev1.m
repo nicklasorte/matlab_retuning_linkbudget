@@ -134,13 +134,15 @@ cache.elev_deg = [cache.elev_deg; reshape(E, [], 2)];
 cache.mode_code = [cache.mode_code; M(:)];
 end
 
-function save_cache(file, cache) %#ok<INUSD> saved by name below
+function save_cache(file, cache)
 [folder, name] = fileparts(file);
 tmp = fullfile(folder, name + ".part_" + string(feature("getpid")) + "_" + string(randi(1e9)) + ".mat");
 save(tmp, "cache", "-v7.3");
 % movefile is not atomic; a reader could see a missing or partial file.
-java.nio.file.Files.move(java.nio.file.Paths.get(tmp), java.nio.file.Paths.get(file), ...
-    [java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE]);
+copt = javaArray("java.nio.file.CopyOption", 2);
+copt(1) = java.nio.file.StandardCopyOption.REPLACE_EXISTING;
+copt(2) = java.nio.file.StandardCopyOption.ATOMIC_MOVE;
+java.nio.file.Files.move(java.io.File(char(tmp)).toPath(), java.io.File(char(file)).toPath(), copt);
 end
 
 function h = sha256_hex(s)
