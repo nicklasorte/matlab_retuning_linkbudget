@@ -152,6 +152,21 @@ classdef test_step2_pairs_se_rev1 < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(s.se_limit_km(k)));
         end
 
+        function parallelEqualsSerial(testCase)
+            % Same inputs on a pool give the same table (ITM is
+            % deterministic). Filtered, not passed, when no pool can start.
+            testCase.assumeTrue(canUseParallelPool, "No parallel pool available");
+            pool = gcp;
+            ext = fullfile(fileparts(mfilename("fullpath")), "..", "external");
+            parfevalOnAll(pool, @addpath, 0, fullfile(ext, "matlab_itm"));
+            parfevalOnAll(pool, @addpath, 0, fullfile(fileparts(mfilename("fullpath")), "..", "src"));
+            p = build_pair_list_rev1([], testCase.radars);
+            otr = fdr_type_pairs_rev1([], testCase.cfg);
+            a = smooth_earth_screen_rev1([], p, testCase.radars, testCase.cfg, otr);
+            b = smooth_earth_screen_rev1([], p, testCase.radars, testCase.cfg, otr, parallel=true);
+            testCase.verifyEqual(b, a);
+        end
+
         function everyPairAccountedFor(testCase)
             p = build_pair_list_rev1([], testCase.radars);
             otr = fdr_type_pairs_rev1([], testCase.cfg);

@@ -93,16 +93,16 @@ loss = zeros(np, 1);
 is_fs = d < s.fspl_below_km;
 loss(is_fs) = fspl_db(f, d(is_fs));
 idx = find(~is_fs);
+% Slice before the loop so parfor sends each worker only its rows.
+ht_i = h_t(idx); hr_i = h_r(idx); d_i = d(idx); n0_i = n0(idx);
 li = zeros(numel(idx), 1);
 if opts.parallel
     parfor k = 1:numel(idx)
-        j = idx(k);
-        li(k) = area_loss(h_t(j), h_r(j), d(j), f, n0(j), itm);
+        li(k) = area_loss(ht_i(k), hr_i(k), d_i(k), f, n0_i(k), itm);
     end
 else
     for k = 1:numel(idx)
-        j = idx(k);
-        li(k) = area_loss(h_t(j), h_r(j), d(j), f, n0(j), itm);
+        li(k) = area_loss(ht_i(k), hr_i(k), d_i(k), f, n0_i(k), itm);
     end
 end
 loss(idx) = li;
@@ -112,17 +112,16 @@ within = loss < rpl;
 lim = NaN(np, 1);
 if opts.solve_limit
     w = find(within);
+    ht_w = h_t(w); hr_w = h_r(w); d_w = d(w); n0_w = n0(w); rpl_w = rpl(w);
     lw = NaN(numel(w), 1);
     fs_lim = s.fspl_below_km;
     if opts.parallel
         parfor k = 1:numel(w)
-            j = w(k);
-            lw(k) = solve_limit(h_t(j), h_r(j), d(j), f, n0(j), rpl(j), itm, fs_lim);
+            lw(k) = solve_limit(ht_w(k), hr_w(k), d_w(k), f, n0_w(k), rpl_w(k), itm, fs_lim);
         end
     else
         for k = 1:numel(w)
-            j = w(k);
-            lw(k) = solve_limit(h_t(j), h_r(j), d(j), f, n0(j), rpl(j), itm, fs_lim);
+            lw(k) = solve_limit(ht_w(k), hr_w(k), d_w(k), f, n0_w(k), rpl_w(k), itm, fs_lim);
         end
     end
     lim(w) = lw;
