@@ -56,6 +56,20 @@ classdef test_select_radars_rev1 < matlab.unittest.TestCase
             testCase.verifyFalse(any(ismember(sel.SER, ["C   000007", "AF  000010", "FAA 000013"])));
         end
 
+        function agencyListKeepsEveryNexrad(testCase)
+            % agency_short may list several agencies separated by ";". With
+            % "Commerce;Air Force;FAA" for WSR-88D, the Air Force record
+            % (AF 000010, "WSR 88D") and the FAA record (FAA 000013,
+            % "UNSWSR88D") join the two Commerce records: 4 WSR-88D records.
+            map = testCase.equip_map;
+            map.agency_short(map.radar_type == "WSR-88D") = "Commerce;Air Force;FAA";
+            sel = select_radars_rev1([], testCase.gmf, map);
+            testCase.verifyEqual(sort(sel.SER(sel.RadarType == "WSR-88D")), ...
+                sort(["C   000005"; "C   000006"; "AF  000010"; "FAA 000013"]));
+            % ATC rows are unchanged (6 records).
+            testCase.verifyEqual(sum(sel.Family == "ATC"), 6);
+        end
+
         function exclusionList(testCase)
             sel = select_radars_rev1([], testCase.gmf, testCase.equip_map, ["FAA 000001"; "C   000006"]);
             testCase.verifyEqual(height(sel), 6);
