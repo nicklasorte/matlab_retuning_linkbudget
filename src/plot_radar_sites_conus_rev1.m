@@ -43,7 +43,8 @@ in48 = ~ismember(upper(string(sites.state)), not_conus) ...
     & sites.lon_deg >= -125 & sites.lon_deg <= -66;
 s = sites(in48, :);
 
-fig = figure(Visible="off", Color="w", Position=[100 100 1400 900]);
+% Light theme so the saved map looks the same on any desktop theme.
+fig = figure(Visible="off", Theme="light", Color="w", Position=[100 100 1400 900]);
 cleanup = onCleanup(@() close(fig));
 ax = usamap("conus");
 setm(ax, FFaceColor=[0.96 0.97 0.99], MLabelParallel="south", ...
@@ -66,9 +67,10 @@ for k = 1:numel(types)
         MarkerEdgeColor="k", MarkerFaceColor=colors(k, :), LineStyle="none");
 end
 if ~isempty(h)
-    legend(h, compose("%s (%d)", counts.radar_type, counts.n_sites), Location="southwest", FontSize=11);
+    legend(h, compose("%s (%d)", counts.radar_type, counts.n_sites), Location="southwest", ...
+        FontSize=11, Interpreter="none");
 end
-title(sprintf("%s: %d sites", opts.title_text, height(s)), FontSize=14);
+title(sprintf("%s: %d sites", opts.title_text, height(s)), FontSize=14, Interpreter="none");
 tightmap
 
 out_dir = fileparts(out_file);
