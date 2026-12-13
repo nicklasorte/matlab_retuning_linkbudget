@@ -27,6 +27,10 @@ function [result, info] = pathloss_cache_rev1(app, tx, rx, sig, cache_dir, opts)
 %     parallel    true to compute chunks on the current pool (false)
 %     chunk       paths per chunk (200); the cache is saved after every
 %                 chunk, so an interrupted run resumes where it stopped
+%     cache_name  file name without extension (for example one receiver
+%                 piece, rx_<key>); the file goes in a folder
+%                 pathloss_<hash> under cache_dir. Default: one file,
+%                 pathloss_<hash>.mat, in cache_dir
 %
 %   Built-ins: unique (rows to paths), containers.Map not needed (ismember
 %   on string keys), jsonencode and java.security.MessageDigest (hash),
@@ -41,6 +45,7 @@ arguments
     opts.compute_fn = []
     opts.parallel (1, 1) logical = false
     opts.chunk (1, 1) double {mustBeInteger, mustBePositive} = 200
+    opts.cache_name (1, 1) string = ""
 end
 
 if size(tx, 1) ~= size(rx, 1)
@@ -55,7 +60,16 @@ if ~isfolder(cache_dir)
 end
 
 sig_json = string(jsonencode(sig));
-cache_file = fullfile(cache_dir, "pathloss_" + extractBefore(sha256_hex(sig_json), 13) + ".mat");
+if opts.cache_name == ""
+    cache_file = fullfile(cache_dir, "pathloss_" + extractBefore(sha256_hex(sig_json), 13) + ".mat");
+else
+    % One file per piece, in a folder named by the settings hash.
+    folder = fullfile(cache_dir, "pathloss_" + extractBefore(sha256_hex(sig_json), 13));
+    if ~isfolder(folder)
+        mkdir(folder);
+    end
+    cache_file = fullfile(folder, opts.cache_name + ".mat");
+end
 
 % Directed path keys, full input precision.
 keys = compose("%.10g,%.10g,%.6g>%.10g,%.10g,%.6g", tx(:, 1), tx(:, 2), tx(:, 3), rx(:, 1), rx(:, 2), rx(:, 3));
