@@ -27,6 +27,11 @@ function [radars, conflicts, dropped] = apply_site_rules_rev1(app, radars, equip
 %      site that may operate at the same time. together_keys records get
 %      no group, so the link budget pairs them like any other records.
 %
+%   3. One location per radar: the records of one radar type at a site
+%      take the latitude and longitude of the first record in GMF file
+%      order; the GMF values stay in gmf_lat_deg and gmf_lon_deg. Shared
+%      locations are exempt.
+%
 %   Outputs:
 %     radars     records kept, with not_simultaneous_group added (the
 %                location_key at a shared location, "" otherwise)
@@ -129,6 +134,28 @@ if height(radars) > 0
     radars.n_records_at_site = counts(g);
 end
 
+% Rule 3: one location per radar. The records of one radar type at a site
+% (a two-frequency radar) take the location of the first record in GMF
+% file order (Nick, December 13, 2026), so the radar is one point in the
+% link budget. The GMF coordinates stay in gmf_lat_deg and gmf_lon_deg.
+% Shared locations are exempt: their records can be different radars.
+radars.gmf_lat_deg = radars.lat_deg;
+radars.gmf_lon_deg = radars.lon_deg;
+n_moved = 0;
+cand = find(radars.not_simultaneous_group == "");
+if ~isempty(cand)
+    [g, ~] = findgroups(radars.site_id(cand), radars.radar_type(cand));
+    for k = 1:max(g)       % built-ins considered: splitapply returns per-group values; a loop sets per-row values
+        m = cand(g == k);
+        [~, f] = min(radars.gmf_row(m));
+        moved = radars.lat_deg(m) ~= radars.lat_deg(m(f)) | radars.lon_deg(m) ~= radars.lon_deg(m(f));
+        n_moved = n_moved + sum(moved);
+        radars.lat_deg(m) = radars.lat_deg(m(f));
+        radars.lon_deg(m) = radars.lon_deg(m(f));
+    end
+end
+
+lb_log_rev1(app, sprintf("Site rules: %d records moved to their radar's first GMF location", n_moved));
 lb_log_rev1(app, sprintf("Site rules: dropped %d records over n_frequencies at %d sites", ...
     sum(drop_extra), numel(unique(radars_all_site(drop_extra)))));
 lb_log_rev1(app, sprintf("Site rules: dropped %d standby and %d later NEXRAD records; " + ...
