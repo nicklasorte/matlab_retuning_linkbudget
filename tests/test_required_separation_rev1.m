@@ -105,6 +105,43 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(rows.current_exceeds(k), 10.99 - f > 0);
         end
 
+        function currentVersusRequired(testCase)
+            % Row 1 needs 6 MHz; today's GMF frequencies are 2750 and 2760
+            % MHz, 10 MHz apart: meets, shortfall 0. With the receiver at
+            % 2752 MHz (2 MHz apart): short by 6 - 2 = 4 MHz.
+            rows = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            k = rows.pair_id == 1;
+            testCase.verifyTrue(rows.current_meets_required(k));
+            testCase.verifyEqual(rows.shortfall_mhz(k), 0);
+            q = testCase.p;
+            q.rx_gmf_freq_mhz(1) = 2752;
+            rows = required_separation_rev1([], q, testCase.cfg, testCase.curves, testCase.otr);
+            k = rows.pair_id == 1;
+            testCase.verifyFalse(rows.current_meets_required(k));
+            testCase.verifyEqual(rows.shortfall_mhz(k), 4);
+        end
+
+        function colocatedComparesWithPairOffset(testCase)
+            % Row 4: two ASR-9 records 10 MHz apart today (2750, 2760) with a
+            % 10 MHz pair offset: meets. At 2755 MHz (5 MHz apart): short by
+            % 5 MHz, and current_exceeds is true (red team RT-19).
+            q = testCase.p;
+            q.rx_gmf_freq_mhz(4) = 2755;
+            rows = required_separation_rev1([], q, testCase.cfg, testCase.curves, testCase.otr);
+            k = rows.pair_id == 4;
+            testCase.verifyFalse(rows.current_meets_required(k));
+            testCase.verifyEqual(rows.shortfall_mhz(k), 5);
+            testCase.verifyTrue(rows.current_exceeds(k));
+        end
+
+        function unsolvableNeverMeets(testCase)
+            % Row 3 can't be solved by separation: never meets; shortfall NaN.
+            rows = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            k = rows.pair_id == 3;
+            testCase.verifyFalse(rows.current_meets_required(k));
+            testCase.verifyTrue(isnan(rows.shortfall_mhz(k)));
+        end
+
         function nonMonotoneCurveIsConservative(testCase)
             % FDR dips at 8 MHz: 2*df except FDR(8) = 5 dB. Required must be
             % the smallest df at and above which every grid point clears:
