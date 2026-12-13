@@ -47,6 +47,21 @@ classdef test_mag_type_pairs_rev1 < matlab.unittest.TestCase
             testCase.verifyError(@() mag_type_pairs_rev1([], pairs, tables, mag_fn=@fake_mag_rev1), "retune:magTable");
         end
 
+        function angleRangeIsAnInput(testCase)
+            % Angles 0.5 and 0.2 deg lie inside [-1, 3] deg: runs, and info
+            % records the range. A range of [0.3, 3] deg excludes 0.2 deg
+            % and stops with retune:magAngles.
+            pairs = table("ASR-9", "WSR-88D", 0.5, 0.2, 99.99, ...
+                VariableNames=["tx_type", "rx_type", "elev_tx_deg", "elev_rx_deg", "pct"]);
+            tables = table(["ASR-9"; "WSR-88D"], {struct(g=30); struct(g=45)}, VariableNames=["type", "T"]);
+            [mag, ~, info] = mag_type_pairs_rev1([], pairs, tables, el_range_deg=[-1 3], mag_fn=@fake_mag_rev1);
+            testCase.verifyEqual(mag, 80.2, AbsTol=1e-12);
+            testCase.verifyEqual(info.el_min_deg, -1);
+            testCase.verifyEqual(info.el_max_deg, 3);
+            testCase.verifyError(@() mag_type_pairs_rev1([], pairs, tables, el_range_deg=[0.3 3], ...
+                mag_fn=@fake_mag_rev1), "retune:magAngles");
+        end
+
         function nanAngleErrors(testCase)
             pairs = table("ASR-9", "ASR-9", NaN, 0, 99.99, ...
                 VariableNames=["tx_type", "rx_type", "elev_tx_deg", "elev_rx_deg", "pct"]);
