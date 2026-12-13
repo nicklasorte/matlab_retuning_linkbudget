@@ -1,0 +1,118 @@
+classdef test_required_separation_rev1 < matlab.unittest.TestCase
+    %TEST_REQUIRED_SEPARATION_REV1 Required frequency separation per pair.
+    %   Fixture systems (made up): ASR-9 tx 90 dBm, 2 dB loss; WSR-88D rx
+    %   2 dB loss, noise -114.99 dBm; I/N criterion 0 dB (fixture pair
+    %   inputs); ASR-9 pair offset 10 MHz. A made-up FDR curve for ASR-9 to
+    %   WSR-88D: FDR = 2*df dB on 0:1:50 MHz, OTR 0 dB.
+
+    properties
+        cfg
+        curves
+        otr
+        p
+    end
+
+    methods (TestClassSetup)
+        function add_paths(testCase)
+            here = fileparts(mfilename("fullpath"));
+            root = fullfile(here, "..");
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "src")));
+            setup_linkbudget_rev1(add_paths=false);
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, "external", "FDR_itu_337", "src")));
+            testCase.cfg = load_link_budget_config_rev1([], fullfile(here, "fixtures", "config"));
+            df = (0:50)';
+            testCase.curves = table(repmat("ASR-9", 51, 1), repmat("WSR-88D", 51, 1), df, 2*df, 2*df, ...
+                VariableNames=["tx_type", "rx_type", "delta_f_mhz", "fdr_db", "ofr_db"]);
+            testCase.otr = table("ASR-9", "WSR-88D", 0, VariableNames=["tx_type", "rx_type", "otr_db"]);
+            n = 6;
+            t = repmat("ASR-9", n, 1);
+            r = repmat("WSR-88D", n, 1);
+            r(4) = "ASR-9";
+            testCase.p = table((1:n)', t, r, ["itm"; "itm"; "itm"; "colocated"; "itm"; "itm"], ...
+                [1; 1; 1; 1; 0; 0], [0; 0; 0; 0; 0; 1], [250; 270; 100; NaN; 300; 280], [60; 60; 60; NaN; NaN; NaN], ...
+                repmat(2750, n, 1), repmat(2760, n, 1), ...
+                VariableNames=["pair_id", "tx_type", "rx_type", "category", "within_se", "dropped_check", ...
+                "pathloss_db", "mag_dbi", "tx_gmf_freq_mhz", "rx_gmf_freq_mhz"]);
+        end
+    end
+
+    methods (Test)
+        function icmPairNeedsSixMhz(testCase)
+            % Row 1: I/N without FDR = 90 - 2 + 60 - 250 - 2 + 114.99 = 10.99 dB.
+            % On tune (OTR 0): ICM = 10.99 dB > 0. FDR = 2*df must reach
+            % 10.99 dB: df >= 5.495 MHz, so 6 MHz on the 1 MHz grid. At 6 MHz:
+            % FDR 12 dB, I/N -1.01 dB, margin -1.01 dB.
+            [rows, ev] = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            k = rows.pair_id == 1;
+            testCase.verifyEqual(rows.delta_f_required_mhz(k), 6);
+            testCase.verifyEqual(rows.i_n_no_fdr_db(k), 10.99, AbsTol=1e-9);
+            testCase.verifyEqual(rows.icm_on_tune_db(k), 10.99, AbsTol=1e-9);
+            testCase.verifyEqual(rows.fdr_at_rfs_db(k), 12, AbsTol=1e-9);
+            testCase.verifyEqual(rows.i_n_at_rfs_db(k), -1.01, AbsTol=1e-9);
+            testCase.verifyEqual(rows.category(k), "icm");
+            testCase.verifyEqual(ev.delta_f_required_mhz(ev.pair_id == 1), 6);
+        end
+
+        function onTuneOkHasNoRow(testCase)
+            % Row 2: 10.99 - 20 = -9.01 dB on tune: 0 MHz, no row.
+            [rows, ev] = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            testCase.verifyFalse(any(rows.pair_id == 2));
+            testCase.verifyEqual(ev.delta_f_required_mhz(ev.pair_id == 2), 0);
+            testCase.verifyEqual(ev.basis(ev.pair_id == 2), "on_tune_ok");
+        end
+
+        function unsolvablePairIsFlagged(testCase)
+            % Row 3: I/N without FDR = 160.99 dB; the curve reaches only
+            % 100 dB at 50 MHz, so no separation on the grid works: a row
+            % with NaN and category icm_unsolvable.
+            [rows, ev] = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            k = rows.pair_id == 3;
+            testCase.verifyTrue(isnan(rows.delta_f_required_mhz(k)));
+            testCase.verifyEqual(rows.category(k), "icm_unsolvable");
+            testCase.verifyEqual(ev.basis(ev.pair_id == 3), "icm_unsolvable");
+        end
+
+        function colocatedUsesPairOffset(testCase)
+            % Row 4: two records of one ASR-9: the fixture pair offset, 10 MHz.
+            rows = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            testCase.verifyEqual(rows.delta_f_required_mhz(rows.pair_id == 4), 10);
+            testCase.verifyEqual(rows.category(rows.pair_id == 4), "colocated");
+        end
+
+        function screenedOutPairsAreEvaluatedZero(testCase)
+            % Row 5 is outside the screen and unchecked; row 6 passed the
+            % dropped-pair terrain check. Both 0 MHz, no row, listed.
+            [rows, ev] = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            testCase.verifyFalse(any(ismember(rows.pair_id, [5 6])));
+            testCase.verifyEqual(ev.basis(ev.pair_id == 5), "outside_screen");
+            testCase.verifyEqual(ev.basis(ev.pair_id == 6), "dropped_check_terrain");
+            testCase.verifyEqual(height(ev), 6);
+        end
+
+        function currentStateUsesExactOffset(testCase)
+            % Current offset |2750 - 2760| = 10 MHz. FDR there comes from a
+            % direct fdr_sm337_vec_rev1 call on the fixture masks, not the
+            % made-up grid curve.
+            rows = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            k = rows.pair_id == 1;
+            t = testCase.cfg.tx_mask([testCase.cfg.tx_mask.radar_type] == "ASR-9");
+            r = testCase.cfg.rx_sel([testCase.cfg.rx_sel.radar_type] == "WSR-88D");
+            f = fdr_sm337_vec_rev1(t.off_mhz, t.att_db, r.off_mhz, r.att_db, struct(delta_f_mhz=10));
+            testCase.verifyEqual(rows.delta_f_current_mhz(k), 10);
+            testCase.verifyEqual(rows.fdr_current_db(k), f, AbsTol=1e-9);
+            testCase.verifyEqual(rows.i_n_current_db(k), 10.99 - f, AbsTol=1e-9);
+            testCase.verifyEqual(rows.current_exceeds(k), 10.99 - f > 0);
+        end
+
+        function nonMonotoneCurveIsConservative(testCase)
+            % FDR dips at 8 MHz: 2*df except FDR(8) = 5 dB. Required must be
+            % the smallest df at and above which every grid point clears:
+            % 9 MHz, not 6 MHz.
+            c = testCase.curves;
+            c.fdr_db(c.delta_f_mhz == 8) = 5;
+            rows = required_separation_rev1([], testCase.p, testCase.cfg, c, testCase.otr);
+            testCase.verifyEqual(rows.delta_f_required_mhz(rows.pair_id == 1), 9);
+        end
+    end
+end
