@@ -15,6 +15,10 @@ function [radars, conflicts, dropped] = apply_site_rules_rev1(app, radars, equip
 %         it kept only the first element (init_start_retuning_2dot7ghz_
 %         rev2_linkbudget.m in nicklasorte/2.7GHz_retuning, lines 336 to
 %         340).
+%   1c. Other types keep at most n_frequencies records per site (the
+%      equip_map column), the first n in GMF file order; the rest are
+%      dropped with reason more_than_n_frequencies. Sites at a shared
+%      location are exempt.
 %   2. One site per location_key: an airport has one ASR, of any type.
 %      Every site at a location_key with more than one site is a conflict,
 %      unless the key is in shared_keys: a location with several radars
@@ -72,13 +76,37 @@ if ~isempty(cand)
     drop_order(cand) = radars.gmf_row(cand) ~= first_row(g);
 end
 
-dropped = radars(drop_sb | drop_order, :);
+% Rule 1c: other types keep at most n_frequencies records per site (from
+% equip_map), the first in GMF file order. Sites at a shared location
+% (radars that never operate at the same time) are exempt.
+n_freq = zeros(height(radars), 1);
+[tf, loc_map] = ismember(radars.radar_type, string(equip_map.radar_type));
+n_freq(tf) = equip_map.n_frequencies(loc_map(tf));
+cand = find(~is_one & radars.not_simultaneous_group == "" & n_freq > 0);
+drop_extra = false(height(radars), 1);
+if ~isempty(cand)
+    sub = radars(cand, ["site_id", "gmf_row"]);
+    sub.idx = cand;
+    sub = sortrows(sub, ["site_id", "gmf_row"]);
+    [g, ~] = findgroups(sub.site_id);
+    rank = zeros(height(sub), 1);
+    for k = 1:max(g)       % rank within each site; built-ins considered: splitapply returns per-group, not per-row
+        m = find(g == k);
+        rank(m) = (1:numel(m))';
+    end
+    drop_extra(sub.idx) = rank > n_freq(sub.idx);
+end
+
+drop_any = drop_sb | drop_order | drop_extra;
+radars_all_site = radars.site_id;
+dropped = radars(drop_any, :);
 dropped.reason = repmat("nexrad_standby", height(dropped), 1);
-dropped.reason(drop_order(drop_sb | drop_order)) = "nexrad_not_first_in_gmf";
+dropped.reason(drop_order(drop_any)) = "nexrad_not_first_in_gmf";
+dropped.reason(drop_extra(drop_any)) = "more_than_n_frequencies";
 
 standby_only = radars(all_sb, :);
 standby_only.rule = repmat("nexrad_all_standby", height(standby_only), 1);
-radars = radars(~(drop_sb | drop_order | all_sb), :);
+radars = radars(~(drop_any | all_sb), :);
 
 % Rule 2: more than one site at a location that isn't shared. The
 % duplicate flag is recomputed from the records left after rule 1 (RT-03).
@@ -101,6 +129,8 @@ if height(radars) > 0
     radars.n_records_at_site = counts(g);
 end
 
+lb_log_rev1(app, sprintf("Site rules: dropped %d records over n_frequencies at %d sites", ...
+    sum(drop_extra), numel(unique(radars_all_site(drop_extra)))));
 lb_log_rev1(app, sprintf("Site rules: dropped %d standby and %d later NEXRAD records; " + ...
     "%d all-standby NEXRAD sites; %d locations with more than one site; %d records at shared locations", ...
     sum(drop_sb), sum(drop_order), numel(unique(standby_only.site_id)), numel(unique(radars.location_key(dup))), ...
