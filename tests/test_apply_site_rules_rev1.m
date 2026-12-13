@@ -94,8 +94,11 @@ classdef test_apply_site_rules_rev1 < matlab.unittest.TestCase
         end
 
         function locationConflict(testCase)
+            % Two ASR-8 sites under one location key (the flag is recomputed
+            % from location_key inside apply_site_rules_rev1).
             x = testCase.radars;
-            x.dup_location(ismember(x.gmf_serial, ["FAA 000011", "FAA 000012"])) = true;
+            m = ismember(x.gmf_serial, ["FAA 000011", "FAA 000012"]);
+            x.location_key(m) = "ATC|MD|ONE AIRPORT";
             [~, c] = apply_site_rules_rev1([], x, testCase.equip_map);
             testCase.verifyEqual(sort(c.gmf_serial), ["FAA 000011"; "FAA 000012"]);
             testCase.verifyEqual(unique(c.rule), "one_site_per_location");
