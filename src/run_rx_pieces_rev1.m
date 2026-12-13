@@ -52,17 +52,17 @@ n_cach = zeros(n, 1);
 fn = opts.compute_fn;
 claim_dir = opts.claim_dir;
 timeout = opts.claim_timeout_s;
-rx_all = pieces.rx;
-tx_all = pieces.tx;
+% Put the pieces in run order first so parfor slices them.
+rx_o = pieces.rx(order, :);
+tx_o = pieces.tx(order);
+names_o = names(order);
 if opts.parallel
     parfor j = 1:n
-        k = order(j);
-        [status(j), n_comp(j), n_cach(j)] = run_one(rx_all(k, :), tx_all{k}, names(k), sig, cache_dir, fn, claim_dir, timeout);
+        [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout);
     end
 else
     for j = 1:n
-        k = order(j);
-        [status(j), n_comp(j), n_cach(j)] = run_one(rx_all(k, :), tx_all{k}, names(k), sig, cache_dir, fn, claim_dir, timeout);
+        [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout);
     end
 end
 info = table(pieces.rx_key(order(:)), status, n_comp, n_cach, ...

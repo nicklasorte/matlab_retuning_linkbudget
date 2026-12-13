@@ -158,6 +158,54 @@ classdef test_step2_pieces_rev1 < matlab.unittest.TestCase
             testCase.verifyEmpty(dir(fullfile(claims, "*.claim")));
         end
 
+        function twoServersShareOneFolder(testCase)
+            % Two servers (two pool workers) run the same pieces on one
+            % folder with claims. Each of the 3 paths is computed exactly
+            % once in total, every piece is collected, and no claim file is
+            % left. Filtered, not passed, without a pool.
+            testCase.assumeTrue(canUseParallelPool, "No parallel pool available");
+            pool = gcp;
+            here = fileparts(mfilename("fullpath"));
+            parfevalOnAll(pool, @addpath, 0, fullfile(here, "..", "src"));
+            parfevalOnAll(pool, @addpath, 0, here);
+            cfg.settings = struct(fspl_below_km=1);
+            s = classify_pairs_rev1([], testCase.screen, testCase.radars, cfg);
+            [pieces, map] = build_rx_pieces_rev1([], s, testCase.radars, states=["CA", "NV"], dropped_margin_db=50);
+            sig = struct(f_mhz=2700, tag="test");
+            claims = fullfile(testCase.folder, "claims");
+            f1 = parfeval(pool, @run_rx_pieces_rev1, 1, [], pieces, sig, testCase.folder, ...
+                "compute_fn", @fake_loss_rev1, "claim_dir", claims);
+            f2 = parfeval(pool, @run_rx_pieces_rev1, 1, [], pieces, sig, testCase.folder, ...
+                "compute_fn", @fake_loss_rev1, "claim_dir", claims);
+            i1 = fetchOutputs(f1);
+            i2 = fetchOutputs(f2);
+            % A piece claimed by the other server may be left undone by
+            % this one; a rerun picks it up. Total computed must be 3.
+            info3 = run_rx_pieces_rev1([], pieces, sig, testCase.folder, compute_fn=@fake_loss_rev1);
+            testCase.verifyEqual(sum(i1.n_computed) + sum(i2.n_computed) + sum(info3.n_computed), 3);
+            r = collect_rx_pieces_pathloss_rev1([], pieces, map, sig, testCase.folder);
+            testCase.verifyEqual(sort(r.pathloss_db), [150; 155; 175]);
+            testCase.verifyEmpty(dir(fullfile(claims, "*.claim")));
+            testCase.verifyEmpty(dir(fullfile(testCase.folder, "**", "*.part*")));
+        end
+
+        function parallelEqualsSerial(testCase)
+            testCase.assumeTrue(canUseParallelPool, "No parallel pool available");
+            pool = gcp;
+            here = fileparts(mfilename("fullpath"));
+            parfevalOnAll(pool, @addpath, 0, fullfile(here, "..", "src"));
+            parfevalOnAll(pool, @addpath, 0, here);
+            cfg.settings = struct(fspl_below_km=1);
+            s = classify_pairs_rev1([], testCase.screen, testCase.radars, cfg);
+            [pieces, map] = build_rx_pieces_rev1([], s, testCase.radars, states=["CA", "NV"], dropped_margin_db=50);
+            sig = struct(f_mhz=2700, tag="test");
+            run_rx_pieces_rev1([], pieces, sig, fullfile(testCase.folder, "par"), compute_fn=@fake_loss_rev1, parallel=true);
+            run_rx_pieces_rev1([], pieces, sig, fullfile(testCase.folder, "ser"), compute_fn=@fake_loss_rev1);
+            a = collect_rx_pieces_pathloss_rev1([], pieces, map, sig, fullfile(testCase.folder, "par"));
+            b = collect_rx_pieces_pathloss_rev1([], pieces, map, sig, fullfile(testCase.folder, "ser"));
+            testCase.verifyEqual(a, b);
+        end
+
         function droppedPairCheck(testCase)
             % A dropped pair with terrain loss 240 dB < RPL 250 dB stops the
             % run; at 260 dB it passes with a smallest margin of 10 dB.
