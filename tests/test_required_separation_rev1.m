@@ -111,13 +111,13 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
             % 2752 MHz (2 MHz apart): short by 6 - 2 = 4 MHz.
             rows = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
             k = rows.pair_id == 1;
-            testCase.verifyTrue(rows.current_meets_required(k));
+            testCase.verifyTrue(rows.current_meets_calculated(k));
             testCase.verifyEqual(rows.shortfall_mhz(k), 0);
             q = testCase.p;
             q.rx_gmf_freq_mhz(1) = 2752;
             rows = required_separation_rev1([], q, testCase.cfg, testCase.curves, testCase.otr);
             k = rows.pair_id == 1;
-            testCase.verifyFalse(rows.current_meets_required(k));
+            testCase.verifyFalse(rows.current_meets_calculated(k));
             testCase.verifyEqual(rows.shortfall_mhz(k), 4);
         end
 
@@ -129,7 +129,7 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
             q.rx_gmf_freq_mhz(4) = 2755;
             rows = required_separation_rev1([], q, testCase.cfg, testCase.curves, testCase.otr);
             k = rows.pair_id == 4;
-            testCase.verifyFalse(rows.current_meets_required(k));
+            testCase.verifyFalse(rows.current_meets_calculated(k));
             testCase.verifyEqual(rows.shortfall_mhz(k), 5);
             testCase.verifyTrue(rows.current_exceeds(k));
         end
@@ -138,8 +138,44 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
             % Row 3 can't be solved by separation: never meets; shortfall NaN.
             rows = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
             k = rows.pair_id == 3;
-            testCase.verifyFalse(rows.current_meets_required(k));
+            testCase.verifyFalse(rows.current_meets_calculated(k));
             testCase.verifyTrue(isnan(rows.shortfall_mhz(k)));
+        end
+
+        function capAtGmfSeparation(testCase)
+            % Run setting cap_at_gmf_separation = true (Nick, December 13,
+            % 2026): when today's GMF separation is smaller than the
+            % calculated one, the GMF separation is the requirement.
+            % Row 1: calculated 6 MHz, today 2 MHz (2750, 2752) -> 2 MHz,
+            % capped, shortfall 4 MHz. Row 3 (unsolvable): today 10 MHz ->
+            % 10 MHz, capped. Row 4 (colocated, offset 10 MHz): today 5 MHz
+            % -> 5 MHz.
+            cfg = testCase.cfg;
+            cfg.settings.cap_at_gmf_separation = true;
+            q = testCase.p;
+            q.rx_gmf_freq_mhz([1 4]) = [2752; 2755];
+            [rows, ev] = required_separation_rev1([], q, cfg, testCase.curves, testCase.otr);
+            r1 = rows(rows.pair_id == 1, :);
+            testCase.verifyEqual(r1.delta_f_required_mhz, 2);
+            testCase.verifyEqual(r1.delta_f_calculated_mhz, 6);
+            testCase.verifyTrue(r1.capped_at_gmf);
+            testCase.verifyEqual(r1.shortfall_mhz, 4);
+            r3 = rows(rows.pair_id == 3, :);
+            testCase.verifyEqual(r3.delta_f_required_mhz, 10);
+            testCase.verifyTrue(isnan(r3.delta_f_calculated_mhz));
+            testCase.verifyTrue(r3.capped_at_gmf);
+            testCase.verifyEqual(rows.delta_f_required_mhz(rows.pair_id == 4), 5);
+            testCase.verifyEqual(ev.delta_f_required_mhz(ev.pair_id == 1), 2);
+            testCase.verifyEqual(ev.delta_f_calculated_mhz(ev.pair_id == 1), 6);
+        end
+
+        function noCapWithoutSetting(testCase)
+            % Without the setting the calculated separation stands: 6 MHz.
+            q = testCase.p;
+            q.rx_gmf_freq_mhz(1) = 2752;
+            rows = required_separation_rev1([], q, testCase.cfg, testCase.curves, testCase.otr);
+            testCase.verifyEqual(rows.delta_f_required_mhz(rows.pair_id == 1), 6);
+            testCase.verifyFalse(rows.capped_at_gmf(rows.pair_id == 1));
         end
 
         function nonMonotoneCurveIsConservative(testCase)
