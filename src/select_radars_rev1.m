@@ -8,7 +8,8 @@ function [sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude_serial
 %     Family     ATC or NEXRAD
 %
 %   A record is in scope for a map row when Service contains
-%   service_contains and AgencyShort contains agency_short (the rev2
+%   service_contains and AgencyShort contains agency_short, or any one of
+%   several agencies when agency_short lists them separated by ";" (the rev2
 %   driver's contains tests). It is kept when its SystemName equals the
 %   row's radar_type. Records whose SER contains NG or CAN, and records in
 %   exclude_serials, are dropped first.
@@ -57,7 +58,7 @@ hit = false(height(gmf), n_map);
 for k = 1:n_map
     in_scope(:, k) = keep ...
         & contains(gmf.Service, string(equip_map.service_contains(k)), IgnoreCase=true) ...
-        & contains(gmf.AgencyShort, string(equip_map.agency_short(k)));
+        & contains(gmf.AgencyShort, strtrim(split(string(equip_map.agency_short(k)), ";")));
     hit(:, k) = in_scope(:, k) & matches(gmf.SystemName, string(equip_map.radar_type(k)));
 end
 
