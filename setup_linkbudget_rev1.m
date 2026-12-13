@@ -24,7 +24,7 @@ function info = setup_linkbudget_rev1(opts)
 %   repo folder has uncommitted changes and needs a new commit, or when
 %   the pinned commit can't be reached.
 %
-%   Built-ins: gitclone, gitrepo, fetch, createBranch, switchBranch, status
+%   Built-ins: gitclone, gitrepo, fetch, createBranch, switchBranch
 %   (MATLAB source control API; no system() calls to git).
 
 arguments
@@ -64,20 +64,25 @@ for k = 1:n
         r = gitrepo(folder);
     end
     if ~startsWith(r.LastCommit.ID, ref)
-        if height(status(r)) > 0
+        if ~isempty(r.ModifiedFiles)
             error("linkbudget:dependency", ...
                 "%s has uncommitted changes; can't move it to %s. Commit or discard them first.", folder, ref);
         end
+        % MATLAB's git API has no branch list or commit checkout: switch to
+        % pin_<ref> if it exists, else create it at the pinned commit
+        % (fetching first if the commit isn't local).
         pin = "pin_" + ref;
-        if ~any(string({r.Branches.Name}) == pin)
+        try
+            switchBranch(r, pin);
+        catch
             try
                 createBranch(r, pin, StartPoint=ref);
             catch
                 fetch(r);
                 createBranch(r, pin, StartPoint=ref);
             end
+            switchBranch(r, pin);
         end
-        switchBranch(r, pin);
         r = gitrepo(folder);
         if action == "ready"
             action = "pinned";
