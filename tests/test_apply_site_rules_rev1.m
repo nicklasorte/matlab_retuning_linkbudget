@@ -135,6 +135,36 @@ classdef test_apply_site_rules_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(height(r), 7);
         end
 
+        function atcSiteKeepsFirstNFrequencies(testCase)
+            % Two extra ASR-9 records at the TESTVILLE A site (same place):
+            % n_frequencies = 2 keeps the first two in GMF order (rows 1, 2).
+            x = testCase.radars;
+            e = x(x.gmf_serial == "FAA 000001", :);
+            e = [e; e];
+            e.gmf_serial = ["FAA 000031"; "FAA 000032"];
+            e.gmf_freq_mhz = [2830; 2840];
+            e.gmf_row = [31; 32];
+            [r, c, dr] = apply_site_rules_rev1([], [x; e], testCase.equip_map);
+            kept = sort(r.gmf_serial(r.radar_type == "ASR-9"));
+            testCase.verifyEqual(kept, ["FAA 000001"; "FAA 000002"]);
+            testCase.verifyEqual(sort(dr.gmf_serial(dr.reason == "more_than_n_frequencies")), ...
+                ["FAA 000031"; "FAA 000032"]);
+            testCase.verifyEqual(height(c), 0);
+        end
+
+        function sharedSiteKeepsAllFrequencies(testCase)
+            % A shared (training) location is exempt from n_frequencies.
+            x = testCase.radars;
+            e = x(x.gmf_serial == "FAA 000011", :);
+            e.gmf_serial = "FAA 000033"; e.gmf_freq_mhz = 2850; e.gmf_row = 33;
+            x = [x; e];
+            m = x.radar_type == "ASR-8" & startsWith(x.gmf_serial, "FAA 00001");
+            m = m | x.gmf_serial == "FAA 000033";
+            x.location_key(m) = "ATC|MD|TRAINING";
+            r = apply_site_rules_rev1([], x, testCase.equip_map, "ATC|MD|TRAINING");
+            testCase.verifyTrue(ismember("FAA 000033", r.gmf_serial));
+        end
+
         function unknownSharedKeyErrors(testCase)
             testCase.verifyError(@() apply_site_rules_rev1([], testCase.radars, testCase.equip_map, ...
                 "ATC|ZZ|NOWHERE"), "retune:sharedLocation");
