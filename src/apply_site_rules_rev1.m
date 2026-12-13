@@ -89,12 +89,12 @@ if ~isempty(cand)
     sub.idx = cand;
     sub = sortrows(sub, ["site_id", "gmf_row"]);
     [g, ~] = findgroups(sub.site_id);
-    rank = zeros(height(sub), 1);
+    pos = zeros(height(sub), 1);
     for k = 1:max(g)       % rank within each site; built-ins considered: splitapply returns per-group, not per-row
         m = find(g == k);
-        rank(m) = (1:numel(m))';
+        pos(m) = (1:numel(m))';
     end
-    drop_extra(sub.idx) = rank > n_freq(sub.idx);
+    drop_extra(sub.idx) = pos > n_freq(sub.idx);
 end
 
 drop_any = drop_sb | drop_order | drop_extra;
