@@ -9,7 +9,7 @@ function screen = smooth_earth_screen_rev1(app, pairs, radars, cfg, otr, opts)
 %                 the run setting se_fdr_db when present (0 dB: no
 %                 rejection assumed) and the on-tune rejection OTR otherwise
 %                 (Pt, Lt, Lr, N from cfg.systems; I/N from cfg.pairs for the
-%                 type pair; OTR from otr, fdr_type_pairs_rev1). With
+%                 type pair; OTR from otr, fdr_type_pairs_rev1, used only without se_fdr_db). With
 %                 se_mag_rule "mainbeam", Gt + Gr is the sum of the two
 %                 main-beam gains, the most coupling possible.
 %     n0_nunits   sea-level surface refractivity N0 at the path midpoint
