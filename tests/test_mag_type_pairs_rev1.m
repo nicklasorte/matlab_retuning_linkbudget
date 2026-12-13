@@ -21,7 +21,7 @@ classdef test_mag_type_pairs_rev1 < matlab.unittest.TestCase
             pairs = table(["ASR-9"; "ASR-9"; "WSR-88D"], ["WSR-88D"; "WSR-88D"; "ASR-9"], ...
                 [0.5; 0.5; 0.2], [0.2; 0.2; 0.5], [99.99; 99.99; 99.99], ...
                 VariableNames=["tx_type", "rx_type", "elev_tx_deg", "elev_rx_deg", "pct"]);
-            tables = struct(type=["ASR-9"; "WSR-88D"], T={struct(g=30); struct(g=45)});
+            tables = table(["ASR-9"; "WSR-88D"], {struct(g=30); struct(g=45)}, VariableNames=["type", "T"]);
             [mag, lookup, info] = mag_type_pairs_rev1([], pairs, tables, mag_fn=@fake_mag_rev1);
             testCase.verifyEqual(mag, [80.2; 80.2; 77.5], AbsTol=1e-12);
             testCase.verifyEqual(height(lookup), 2);
@@ -34,7 +34,7 @@ classdef test_mag_type_pairs_rev1 < matlab.unittest.TestCase
             % The fake adds pct/1000: 99.99 -> +0.09999, 99.9 -> +0.0999.
             pairs = table(["ASR-9"; "ASR-9"], ["ASR-9"; "ASR-9"], [0; 0], [0; 0], [99.99; 99.9], ...
                 VariableNames=["tx_type", "rx_type", "elev_tx_deg", "elev_rx_deg", "pct"]);
-            tables = struct(type="ASR-9", T={struct(g=30)});
+            tables = table("ASR-9", {struct(g=30)}, VariableNames=["type", "T"]);
             [mag, ~, info] = mag_type_pairs_rev1([], pairs, tables, mag_fn=@fake_mag_pct_rev1);
             testCase.verifyEqual(height(info), 2);
             testCase.verifyEqual(mag, [60 + 99.99/1000; 60 + 99.9/1000], AbsTol=1e-12);
@@ -43,14 +43,14 @@ classdef test_mag_type_pairs_rev1 < matlab.unittest.TestCase
         function missingTableErrors(testCase)
             pairs = table("ASR-8", "ASR-9", 0, 0, 99.99, ...
                 VariableNames=["tx_type", "rx_type", "elev_tx_deg", "elev_rx_deg", "pct"]);
-            tables = struct(type="ASR-9", T={struct(g=30)});
+            tables = table("ASR-9", {struct(g=30)}, VariableNames=["type", "T"]);
             testCase.verifyError(@() mag_type_pairs_rev1([], pairs, tables, mag_fn=@fake_mag_rev1), "retune:magTable");
         end
 
         function nanAngleErrors(testCase)
             pairs = table("ASR-9", "ASR-9", NaN, 0, 99.99, ...
                 VariableNames=["tx_type", "rx_type", "elev_tx_deg", "elev_rx_deg", "pct"]);
-            tables = struct(type="ASR-9", T={struct(g=30)});
+            tables = table("ASR-9", {struct(g=30)}, VariableNames=["type", "T"]);
             testCase.verifyError(@() mag_type_pairs_rev1([], pairs, tables, mag_fn=@fake_mag_rev1), "retune:magAngles");
         end
     end
