@@ -38,12 +38,17 @@ function [rows, evaluated] = required_separation_rev1(app, p, cfg, curves, otr)
 %              margin_at_rfs_db, delta_f_current_mhz, fdr_current_db,
 %              i_n_current_db, icm_current_db, current_exceeds (for
 %              colocated and cosited pairs: today's offset below the rule),
-%              current_meets_required (today's GMF separation at or above
-%              the required separation; false when unsolvable),
-%              shortfall_mhz (required minus today's separation, 0 when it
-%              meets, NaN when unsolvable), in_db,
+%              delta_f_calculated_mhz (the link budget result),
+%              capped_at_gmf (true when run setting cap_at_gmf_separation
+%              replaced it with today's smaller GMF separation; then
+%              delta_f_required_mhz is today's separation),
+%              current_meets_calculated (today's GMF separation at or above
+%              the calculated separation; false when unsolvable),
+%              shortfall_mhz (calculated minus today's separation, 0 when
+%              it meets, NaN when unsolvable), in_db,
 %              mac_percentile_pct, pair_offset_mhz, and the inputs
-%   evaluated  every pair: pair_id, category, basis, delta_f_required_mhz
+%   evaluated  every pair: pair_id, category, basis, delta_f_calculated_mhz,
+%              delta_f_required_mhz, capped_at_gmf
 %
 %   FDR at the current GMF offset comes from a direct fdr_sm337_vec_rev1
 %   call at that exact offset (GMF frequencies need not be whole MHz).
@@ -164,7 +169,7 @@ end
 % Current state at the exact GMF offset.
 df_cur = abs(p.tx_gmf_freq_mhz - p.rx_gmf_freq_mhz);
 fdr_cur = NaN(n, 1);
-row_set = (req > 0) | basis == "icm_unsolvable";
+row_set = (req > 0) | basis == "icm_unsolvable";    % current-state FDR for these; final row set below
 need_cur = find(row_set & lb);
 [g, gk] = findgroups(key(need_cur));
 for k = 1:numel(gk)
@@ -181,25 +186,39 @@ exceeds = icm_cur > 0;
 % Colocated and cosited pairs have no I/N: today's offset against the rule.
 rule = co | cs;
 exceeds(rule) = df_cur(rule) < req(rule);
-% Today's GMF separation against the required separation.
+% Today's GMF separation against the calculated separation.
 unsolv = basis == "icm_unsolvable";
-meets = df_cur >= req & ~unsolv;
-shortfall = max(0, req - df_cur);
+calc = req;
+meets = df_cur >= calc & ~unsolv;
+shortfall = max(0, calc - df_cur);
 shortfall(unsolv) = NaN;
+% Run setting cap_at_gmf_separation (Nick, December 13, 2026): when today's
+% GMF separation is smaller than the calculated one (or the pair can't be
+% solved by separation), today's GMF separation is the requirement.
+capped = false(n, 1);
+if isfield(cfg.settings, "cap_at_gmf_separation") && isequal(logical(cfg.settings.cap_at_gmf_separation), true)
+    capped = (calc > 0 | unsolv) & (unsolv | df_cur < calc) & isfinite(df_cur);
+    req(capped) = df_cur(capped);
+end
 
-evaluated = table(p.pair_id, p.category, basis, req, VariableNames=["pair_id", "category", "basis", "delta_f_required_mhz"]);
+evaluated = table(p.pair_id, p.category, basis, calc, req, capped, ...
+    VariableNames=["pair_id", "category", "basis", "delta_f_calculated_mhz", "delta_f_required_mhz", "capped_at_gmf"]);
 cat_out = p.category;
 cat_out(lb) = basis(lb);
 all_cols = [p, table(cat_out, basis, in_db, mac_pct, i_n0, otr_v, icm_on, req, fdr_rfs, i_n_rfs, i_n_rfs - in_db, ...
-    df_cur, fdr_cur, i_n_cur, icm_cur, exceeds, meets, shortfall, pair_off, ...
+    df_cur, fdr_cur, i_n_cur, icm_cur, exceeds, calc, capped, meets, shortfall, pair_off, ...
     VariableNames=["category_out", "basis", "in_db", "mac_percentile_pct", "i_n_no_fdr_db", "otr_db", ...
     "icm_on_tune_db", "delta_f_required_mhz", "fdr_at_rfs_db", "i_n_at_rfs_db", "margin_at_rfs_db", ...
     "delta_f_current_mhz", "fdr_current_db", "i_n_current_db", "icm_current_db", "current_exceeds", ...
-    "current_meets_required", "shortfall_mhz", "pair_offset_mhz"])];
-rows = all_cols(row_set, :);
+    "delta_f_calculated_mhz", "capped_at_gmf", "current_meets_calculated", "shortfall_mhz", "pair_offset_mhz"])];
+rows = all_cols(req > 0 | (unsolv & ~capped), :);
 rows.category = rows.category_out;
 rows.category_out = [];
 lb_log_rev1(app, sprintf("Required separation: %d pairs; %d rows above 0 MHz (%d colocated, %d ICM, %d unsolvable); %d on tune OK, %d outside the screen, %d dropped-pair checked", ...
     n, height(rows), sum(basis == "colocated"), sum(basis == "icm"), sum(basis == "icm_unsolvable"), ...
     sum(basis == "on_tune_ok"), sum(basis == "outside_screen"), sum(basis == "dropped_check_terrain")));
+if any(capped)
+    lb_log_rev1(app, sprintf("Capped at today's GMF separation: %d pairs (%d of them to 0 MHz, so no row)", ...
+        sum(capped), sum(capped & req == 0)));
+end
 end
