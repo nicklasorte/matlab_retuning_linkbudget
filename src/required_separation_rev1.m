@@ -36,7 +36,12 @@ function [rows, evaluated] = required_separation_rev1(app, p, cfg, curves, otr)
 %              link budget columns: i_n_no_fdr_db, otr_db, icm_on_tune_db,
 %              delta_f_required_mhz, fdr_at_rfs_db, i_n_at_rfs_db,
 %              margin_at_rfs_db, delta_f_current_mhz, fdr_current_db,
-%              i_n_current_db, icm_current_db, current_exceeds, in_db,
+%              i_n_current_db, icm_current_db, current_exceeds (for
+%              colocated and cosited pairs: today's offset below the rule),
+%              current_meets_required (today's GMF separation at or above
+%              the required separation; false when unsolvable),
+%              shortfall_mhz (required minus today's separation, 0 when it
+%              meets, NaN when unsolvable), in_db,
 %              mac_percentile_pct, pair_offset_mhz, and the inputs
 %   evaluated  every pair: pair_id, category, basis, delta_f_required_mhz
 %
@@ -172,16 +177,25 @@ for k = 1:numel(gk)
 end
 i_n_cur = i_n0 - fdr_cur;
 icm_cur = i_n_cur - in_db;
+exceeds = icm_cur > 0;
+% Colocated and cosited pairs have no I/N: today's offset against the rule.
+rule = co | cs;
+exceeds(rule) = df_cur(rule) < req(rule);
+% Today's GMF separation against the required separation.
+unsolv = basis == "icm_unsolvable";
+meets = df_cur >= req & ~unsolv;
+shortfall = max(0, req - df_cur);
+shortfall(unsolv) = NaN;
 
 evaluated = table(p.pair_id, p.category, basis, req, VariableNames=["pair_id", "category", "basis", "delta_f_required_mhz"]);
 cat_out = p.category;
 cat_out(lb) = basis(lb);
 all_cols = [p, table(cat_out, basis, in_db, mac_pct, i_n0, otr_v, icm_on, req, fdr_rfs, i_n_rfs, i_n_rfs - in_db, ...
-    df_cur, fdr_cur, i_n_cur, icm_cur, icm_cur > 0, pair_off, ...
+    df_cur, fdr_cur, i_n_cur, icm_cur, exceeds, meets, shortfall, pair_off, ...
     VariableNames=["category_out", "basis", "in_db", "mac_percentile_pct", "i_n_no_fdr_db", "otr_db", ...
     "icm_on_tune_db", "delta_f_required_mhz", "fdr_at_rfs_db", "i_n_at_rfs_db", "margin_at_rfs_db", ...
     "delta_f_current_mhz", "fdr_current_db", "i_n_current_db", "icm_current_db", "current_exceeds", ...
-    "pair_offset_mhz"])];
+    "current_meets_required", "shortfall_mhz", "pair_offset_mhz"])];
 rows = all_cols(row_set, :);
 rows.category = rows.category_out;
 rows.category_out = [];
