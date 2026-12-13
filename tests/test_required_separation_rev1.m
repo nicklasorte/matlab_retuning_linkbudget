@@ -169,6 +169,19 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(ev.delta_f_calculated_mhz(ev.pair_id == 1), 6);
         end
 
+        function capSettingAsCsvText(testCase)
+            % The CSV loader gives text: "true" caps, "false" doesn't.
+            cfg = testCase.cfg;
+            q = testCase.p;
+            q.rx_gmf_freq_mhz(1) = 2752;
+            cfg.settings.cap_at_gmf_separation = "true";
+            rows = required_separation_rev1([], q, cfg, testCase.curves, testCase.otr);
+            testCase.verifyEqual(rows.delta_f_required_mhz(rows.pair_id == 1), 2);
+            cfg.settings.cap_at_gmf_separation = "false";
+            rows = required_separation_rev1([], q, cfg, testCase.curves, testCase.otr);
+            testCase.verifyEqual(rows.delta_f_required_mhz(rows.pair_id == 1), 6);
+        end
+
         function noCapWithoutSetting(testCase)
             % Without the setting the calculated separation stands: 6 MHz.
             q = testCase.p;

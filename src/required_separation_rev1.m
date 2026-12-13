@@ -196,7 +196,7 @@ shortfall(unsolv) = NaN;
 % GMF separation is smaller than the calculated one (or the pair can't be
 % solved by separation), today's GMF separation is the requirement.
 capped = false(n, 1);
-if isfield(cfg.settings, "cap_at_gmf_separation") && isequal(logical(cfg.settings.cap_at_gmf_separation), true)
+if isfield(cfg.settings, "cap_at_gmf_separation") && setting_true(cfg.settings.cap_at_gmf_separation)
     capped = (calc > 0 | unsolv) & (unsolv | df_cur < calc) & isfinite(df_cur);
     req(capped) = df_cur(capped);
 end
@@ -220,5 +220,17 @@ lb_log_rev1(app, sprintf("Required separation: %d pairs; %d rows above 0 MHz (%d
 if any(capped)
     lb_log_rev1(app, sprintf("Capped at today's GMF separation: %d pairs (%d of them to 0 MHz, so no row)", ...
         sum(capped), sum(capped & req == 0)));
+end
+end
+
+% -------------------------------------------------------------------------
+function tf = setting_true(v)
+% Run settings come from CSV as text ("true") or numbers (1).
+if isstring(v) || ischar(v)
+    tf = any(lower(strtrim(string(v))) == ["true", "1", "yes"]);
+elseif islogical(v) || isnumeric(v)
+    tf = isscalar(v) && v == 1;
+else
+    error("retune:linkBudgetConfig", "cap_at_gmf_separation must be true or false.");
 end
 end
