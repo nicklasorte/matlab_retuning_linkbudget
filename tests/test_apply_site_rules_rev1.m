@@ -104,6 +104,31 @@ classdef test_apply_site_rules_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(unique(c.rule), "one_site_per_location");
         end
 
+        function oneLocationPerRadar(testCase)
+            % FAA 000001 (38.000 N) and FAA 000002 (38.001 N) are the two
+            % records of one ASR-9 site. Both take the first record's
+            % location in GMF order (row 1: 38.000 N, 77.000 W); the GMF
+            % coordinates stay in gmf_lat_deg and gmf_lon_deg.
+            r = apply_site_rules_rev1([], testCase.radars, testCase.equip_map);
+            a = r(r.gmf_serial == "FAA 000001", :);
+            b = r(r.gmf_serial == "FAA 000002", :);
+            testCase.verifyEqual(b.lat_deg, 38.000);
+            testCase.verifyEqual(b.lon_deg, -77.000);
+            testCase.verifyEqual(a.lat_deg, 38.000);
+            testCase.verifyEqual(b.gmf_lat_deg, 38.001);
+            testCase.verifyEqual(b.gmf_lon_deg, -77.000);
+        end
+
+        function oneLocationExemptAtSharedLocation(testCase)
+            % At a shared location (radars that never run at once) each
+            % record keeps its own GMF location: FAA 000002 stays at 38.001.
+            x = testCase.radars;
+            m = ismember(x.gmf_serial, ["FAA 000001", "FAA 000002"]);
+            x.location_key(m) = "ATC|VA|TRAINING";
+            r = apply_site_rules_rev1([], x, testCase.equip_map, "ATC|VA|TRAINING");
+            testCase.verifyEqual(r.lat_deg(r.gmf_serial == "FAA 000002"), 38.001);
+        end
+
         function sharedLocationAllowed(testCase)
             % A training center: several radars that never run at once.
             x = testCase.radars;
