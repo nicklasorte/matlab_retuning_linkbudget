@@ -24,10 +24,11 @@ and `matlab_gmf_functions` at pinned commits.
 | Function | What it does |
 | --- | --- |
 | `run_inventory_rev1` | Runs step 1: read, clean, name, select, build the record and site tables, apply site rules, write CSVs |
-| `select_radars_rev1` | Keeps records whose service, agency, and system name match an equipment map |
+| `select_radars_rev1` | Keeps records whose service, agency, and system name match an equipment map; errors on exclusion serials that match nothing; counts named radars outside the filter |
 | `build_radar_table_rev1` | One row per GMF record: unrounded location, height, frequency, site ID, location key |
 | `apply_site_rules_rev1` | One-frequency rule (drop standby, keep the first record in GMF order) and one site per location key, with shared-location exemptions |
 | `build_radar_sites_rev1` | One row per site |
+| `plot_radar_sites_conus_rev1` | Map of the sites in the lower 48 states, one marker per radar type, saved as PNG or PDF (offline; Mapping Toolbox) |
 | `lb_log_rev1` | Progress messages |
 
 ### Step 2: link budget inputs
