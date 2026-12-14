@@ -4,7 +4,8 @@ function screen = classify_pairs_rev1(app, screen, radars, cfg)
 %   screen = classify_pairs_rev1(app, screen, radars, cfg) adds a category
 %   column, in the order of the link budget categories:
 %
-%     colocated   two records of one radar: same site and same radar type
+%     colocated   two records of one radar: same site, same radar type,
+%                 and the same point (under 1 m apart)
 %                 (required separation is the radar's pair offset)
 %     cosited     closer than run setting cosite_distance_km, when that
 %                 setting is present (required separation is the cosite
@@ -36,7 +37,7 @@ cat_(is_free) = "free_space";
 if isfield(s, "cosite_distance_km") && isnumeric(s.cosite_distance_km)
     cat_(d < s.cosite_distance_km) = "cosited";
 end
-coloc = screen.same_site & screen.tx_type == screen.rx_type;
+coloc = screen.same_site & screen.tx_type == screen.rx_type & d < 1e-3;   % same point (under 1 m), red team RT-15
 cat_(coloc) = "colocated";
 
 zero = d < 1e-3 & ~ismember(cat_, ["colocated", "cosited"]);

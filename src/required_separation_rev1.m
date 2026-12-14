@@ -48,7 +48,8 @@ function [rows, evaluated] = required_separation_rev1(app, p, cfg, curves, otr)
 %              it meets, NaN when unsolvable), in_db,
 %              mac_percentile_pct, pair_offset_mhz, and the inputs
 %   evaluated  every pair: pair_id, category, basis, delta_f_calculated_mhz,
-%              delta_f_required_mhz, capped_at_gmf
+%              delta_f_required_mhz, capped_at_gmf, and tx, rx,
+%              tx_serial, rx_serial, tx_type, rx_type when p has them
 %
 %   FDR at the current GMF offset comes from a direct fdr_sm337_vec_rev1
 %   call at that exact offset (GMF frequencies need not be whole MHz).
@@ -203,9 +204,15 @@ end
 
 evaluated = table(p.pair_id, p.category, basis, calc, req, capped, ...
     VariableNames=["pair_id", "category", "basis", "delta_f_calculated_mhz", "delta_f_required_mhz", "capped_at_gmf"]);
+% Identity columns so the evaluated list stands on its own (red team RT-18).
+for v = ["tx", "rx", "tx_serial", "rx_serial", "tx_type", "rx_type"]
+    if ismember(v, string(p.Properties.VariableNames))
+        evaluated.(v) = p.(v);
+    end
+end
 cat_out = p.category;
 cat_out(lb) = basis(lb);
-all_cols = [p, table(cat_out, basis, in_db, mac_pct, i_n0, otr_v, icm_on, req, fdr_rfs, i_n_rfs, i_n_rfs - in_db, ...
+all_cols = [p, table(cat_out, basis, in_db, mac_pct, i_n0, otr_v, icm_on, req, fdr_rfs, i_n_rfs, in_db - i_n_rfs, ...
     df_cur, fdr_cur, i_n_cur, icm_cur, exceeds, calc, capped, meets, shortfall, pair_off, ...
     VariableNames=["category_out", "basis", "in_db", "mac_percentile_pct", "i_n_no_fdr_db", "otr_db", ...
     "icm_on_tune_db", "delta_f_required_mhz", "fdr_at_rfs_db", "i_n_at_rfs_db", "margin_at_rfs_db", ...

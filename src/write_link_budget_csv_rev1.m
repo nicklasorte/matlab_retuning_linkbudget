@@ -8,7 +8,8 @@ function info = write_link_budget_csv_rev1(app, rows, evaluated, out_csv, opts)
 %   for every pair in the evaluated list.
 %
 %   Checks before writing: every written pair is in the evaluated list
-%   (retune:linkBudgetCoverage); no column is a MATLAB keyword, so the file
+%   (retune:linkBudgetCoverage), and every evaluated pair above 0 MHz has a
+%   row (red team RT-21); no column is a MATLAB keyword, so the file
 %   reads back (retune:columnName); out_csv is under allowed_root when
 %   given (retune:outputPath). Each file is written to a temporary name in
 %   the same folder and moved into place atomically.
@@ -45,25 +46,19 @@ if ~all(ismember(out.pair_id, evaluated.pair_id))
     error("retune:linkBudgetCoverage", "%d written pairs aren't in the evaluated list.", ...
         sum(~ismember(out.pair_id, evaluated.pair_id)));
 end
+need = evaluated.pair_id(evaluated.delta_f_required_mhz > 0 | isnan(evaluated.delta_f_required_mhz));
+if ~all(ismember(need, out.pair_id))
+    error("retune:linkBudgetCoverage", "%d evaluated pairs above 0 MHz have no row.", sum(~ismember(need, out.pair_id)));
+end
 
 [folder, name] = fileparts(out_csv);
 if folder ~= "" && ~isfolder(folder)
     mkdir(folder);
 end
 ev_csv = fullfile(folder, name + "_evaluated.csv");
-atomic_write(out, out_csv);
-atomic_write(evaluated, ev_csv);
+write_table_atomic_rev1(out, out_csv);
+write_table_atomic_rev1(evaluated, ev_csv);
 info = struct(n_rows=height(out), n_evaluated=height(evaluated), csv=out_csv, evaluated_csv=ev_csv);
 lb_log_rev1(app, sprintf("Link budget CSV: %d rows above 0 MHz of %d evaluated pairs -> %s", ...
     height(out), height(evaluated), out_csv));
-end
-
-function atomic_write(t, file)
-[folder, name, ext] = fileparts(file);
-tmp = fullfile(folder, name + ".part_" + string(randi(1e9)) + ext);
-writetable(t, tmp);
-copt = javaArray("java.nio.file.CopyOption", 2);
-copt(1) = java.nio.file.StandardCopyOption.REPLACE_EXISTING;
-copt(2) = java.nio.file.StandardCopyOption.ATOMIC_MOVE;
-java.nio.file.Files.move(java.io.File(char(tmp)).toPath(), java.io.File(char(file)).toPath(), copt);
 end
