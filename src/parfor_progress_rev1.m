@@ -1,0 +1,111 @@
+function p = parfor_progress_rev1(app, label, n_total, opts)
+%parfor_progress_rev1  Progress for a parfor loop: a wait bar and log lines.
+%
+%   p = parfor_progress_rev1(app, label, n_total) makes a progress reporter
+%   for a loop of n_total items. Workers call send(p.queue, 1) once per
+%   finished item; a serial loop calls p.step(). Call p.finish() after the
+%   loop: it waits briefly for sends still in flight, writes the last line,
+%   and closes the wait bar.
+%
+%   Each update moves the wait bar (title: elapsed and remaining time) and,
+%   every log_every_pct percent or log_every_s seconds, writes a line
+%   through lb_log_rev1, for example
+%     "Path loss pieces: 120 of 381 (31%), 00:12:40 elapsed, about 00:27:35 left"
+%   so headless and server runs show progress in their log too.
+%
+%   Name-value options:
+%     waitbar         show a wait bar (default: when figures can be shown,
+%                     not in a -batch session or a worker)
+%     log_every_pct   log a line each time this many percent more is done (5)
+%     log_every_s     log a line at least this often while items finish (300)
+%
+%   Built-ins: parallel.pool.DataQueue with afterEach (worker-to-client
+%   messages), waitbar, duration (time text). The pattern follows the
+%   DataQueue wait bar with remaining time that the older retuning code used.
+
+arguments
+    app
+    label (1, 1) string
+    n_total (1, 1) double {mustBeInteger, mustBeNonnegative}
+    opts.waitbar (1, 1) logical = can_show_figures()
+    opts.log_every_pct (1, 1) double {mustBePositive} = 5
+    opts.log_every_s (1, 1) double {mustBePositive} = 300
+end
+
+done = 0;
+last_bin = 0;
+logged_done = 0;
+t0 = tic;
+t_log = 0;
+h = [];
+if opts.waitbar && n_total > 0
+    try
+        h = waitbar(0, label + ": starting", Name=label);
+    catch
+        h = [];    % no display: log lines only
+    end
+end
+
+q = parallel.pool.DataQueue;
+afterEach(q, @(~) step());
+p = struct(queue=q, step=@step, finish=@finish);
+
+    function step()
+        done = done + 1;
+        el = toc(t0);
+        pct = 100*done/max(n_total, 1);
+        bin = floor(pct/opts.log_every_pct);
+        if ~isempty(h) && isvalid(h)
+            waitbar(min(done/n_total, 1), h, sprintf("%s: %d of %d, %s elapsed, about %s left", ...
+                label, done, n_total, fmt(el), fmt(left(el))));
+        end
+        if bin > last_bin || el - t_log >= opts.log_every_s
+            write_line(el);
+            last_bin = bin;
+        end
+    end
+
+    function finish()
+        % Sends from workers can still be queued when parfor returns.
+        for k = 1:100
+            if done >= n_total
+                break
+            end
+            pause(0.05);
+        end
+        if n_total > 0 && logged_done ~= done
+            write_line(toc(t0));
+        end
+        if ~isempty(h) && isvalid(h)
+            delete(h);
+        end
+        delete(q);
+    end
+
+    function write_line(el)
+        lb_log_rev1(app, sprintf("%s: %d of %d (%.0f%%), %s elapsed, about %s left", ...
+            label, done, n_total, 100*done/max(n_total, 1), fmt(el), fmt(left(el))));
+        logged_done = done;
+        t_log = el;
+    end
+
+    function s = left(el)
+        if done == 0
+            s = NaN;
+        else
+            s = el*(n_total/done - 1);
+        end
+    end
+end
+
+function s = fmt(sec)
+if isnan(sec)
+    s = "--:--:--";
+else
+    s = string(duration(0, 0, sec, Format="hh:mm:ss"));
+end
+end
+
+function tf = can_show_figures()
+tf = feature("ShowFigureWindows") && ~batchStartupOptionUsed && isempty(getCurrentTask());
+end
