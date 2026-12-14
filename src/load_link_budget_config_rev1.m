@@ -192,7 +192,13 @@ for i = 1:numel(radar_types)
         error("retune:linkBudgetConfig", "%s %s: attenuation falls as the offset grows", ...
             name, radar_types(i));
     end
-    grid = unique([fp; fn]);
+    % Offsets within merge_tol_mhz of each other are one point (red team
+    % RT-01, December 14, 2026): the source rounds offsets to 0.005 MHz
+    % (WSR-88D -16.77 and +16.775 MHz), and two outer points 0.005 MHz apart
+    % set the slope the FDR code uses past the last point (65 instead of 37
+    % dB/decade). Built-ins considered: uniquetol does the merge.
+    merge_tol_mhz = 0.01;
+    grid = uniquetol([fp; fn], merge_tol_mhz, DataScale=1);
     att_p = interp1(fp, ap, grid, "linear", ap(end));
     att_n = interp1(fn, an, grid, "linear", an(end));
     if max(abs(att_p - att_n)) > 0.01
