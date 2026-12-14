@@ -19,6 +19,9 @@ function info = run_rx_pieces_rev1(app, pieces, sig, cache_dir, opts)
 %                      its claim when the piece is saved.
 %     claim_timeout_s  a claim older than this is taken over (86400)
 %
+%   Progress: a wait bar and a log line every 5 percent
+%   (parfor_progress_rev1).
+%
 %   Built-ins: java.nio.file.Files.createFile (atomic claim), RandStream
 %   (random order), parfor, dir (claim age).
 
@@ -56,15 +59,20 @@ timeout = opts.claim_timeout_s;
 rx_o = pieces.rx(order, :);
 tx_o = pieces.tx(order);
 names_o = names(order);
+prog = parfor_progress_rev1(app, "Path loss pieces", n);
+q = prog.queue;
 if opts.parallel
     parfor j = 1:n
         [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout);
+        send(q, j);
     end
 else
     for j = 1:n
         [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout);
+        prog.step();
     end
 end
+prog.finish();
 info = table(pieces.rx_key(order(:)), status, n_comp, n_cach, ...
     VariableNames=["rx_key", "status", "n_computed", "n_cached"]);
 lb_log_rev1(app, sprintf("Pieces: %d done, %d claimed by another server; %d paths computed, %d from cache", ...
