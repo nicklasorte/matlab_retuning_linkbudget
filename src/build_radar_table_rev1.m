@@ -17,7 +17,10 @@ function radars = build_radar_table_rev1(app, sel)
 %                      rounding forms the key only). Rounding cells that
 %                      touch (one cell apart in latitude and longitude) are
 %                      joined, so a site that straddles a rounding line
-%                      stays one site (red team RT-04).
+%                      stays one site (red team RT-04). Records of one
+%                      radar type at the same point (under about 1 m,
+%                      5 decimal places of a degree) are one site whatever
+%                      the city name: a radar filed twice under two names.
 %     n_records_at_site  records sharing site_id
 %     num_ant_heights  distinct heights in the GMF XAH field
 %     dup_location     more than one site shares location_key (two ASRs at
@@ -68,7 +71,10 @@ if n == 0
     return
 end
 
-site_id = site_ids(radars);
+[site_id, n_joined] = site_ids(radars);
+if n_joined > 0
+    lb_log_rev1(app, sprintf("Sites: %d records joined to a site at the same point under another city name", n_joined));
+end
 counts = accumarray(site_id, 1);
 radars.site_id = site_id;
 radars.n_records_at_site = counts(site_id);
@@ -97,11 +103,13 @@ c = regexprep(c, "\<MT\>", "MOUNT");
 c = strtrim(regexprep(c, "\s+", " "));
 end
 
-function site_id = site_ids(radars)
+function [site_id, n_joined] = site_ids(radars)
 % Rev2 site key: type, city, state, and lat/lon rounded to 0.01 deg. Cells
 % of one key that touch (at most one cell apart in each coordinate) are
-% joined. Built-ins considered: findgroups (cells), graph and conncomp
-% (joining touching cells).
+% joined. Records of one type at the same point (lat/lon to 5 decimal
+% places, about 1 m) are joined too, whatever the city name. n_joined
+% counts records whose site that last rule changed. Built-ins considered:
+% findgroups (cells and points), graph and conncomp (joining).
 key = findgroups(radars.radar_type, radars.city, radars.state);
 ilat = round(radars.lat_deg*100);
 ilon = round(radars.lon_deg*100);
@@ -109,6 +117,23 @@ ilon = round(radars.lon_deg*100);
 nc = size(cells, 1);
 [a, b] = find(triu(true(nc), 1) & cells(:, 1) == cells(:, 1)' ...
     & abs(cells(:, 2) - cells(:, 2)') <= 1 & abs(cells(:, 3) - cells(:, 3)') <= 1);
-comp = conncomp(graph(a, b, [], nc))';
-[~, ~, site_id] = unique(comp(cell_of), "stable");
+comp_key = conncomp(graph(a, b, [], nc))';
+by_key = comp_key(cell_of);
+% Same type, same point: join those components.
+pt = findgroups(radars.radar_type, round(radars.lat_deg*1e5), round(radars.lon_deg*1e5));
+n = height(radars);
+first_of_pt = accumarray(pt, (1:n)', [], @min);
+nk = max(by_key);
+s = by_key;
+t = by_key(first_of_pt(pt));
+keep = s ~= t;
+comp = conncomp(graph(s(keep), t(keep), [], nk))';
+[~, ~, site_id] = unique(comp(by_key), "stable");
+[~, ~, before] = unique(by_key, "stable");
+moved = false(n, 1);
+for k = unique(site_id(keep))'    % few joined sites; built-ins considered: none counts records per joined pair directly
+    in_site = site_id == k;
+    moved(in_site) = numel(unique(before(in_site))) > 1;
+end
+n_joined = nnz(moved);
 end
