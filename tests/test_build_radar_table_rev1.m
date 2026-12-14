@@ -69,6 +69,45 @@ classdef test_build_radar_table_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(flagged, ["FAA 000001"; "FAA 000002"; "FAA 000099"]);
         end
 
+        function samePointOtherCityIsOneSite(testCase)
+            % One radar filed twice at the same point under two city names
+            % (two Alaska NEXRADs in a nationwide GMF pull): one site, so
+            % the site rules see both records.
+            s = testCase.sel;
+            r1 = s(s.SER == "FAA 000001", :);
+            r2 = r1;
+            r2.SER = "FAA 000098";
+            r2.XALClean = r1.XALClean + " NEXRAD";              % another city name, same point
+            radars = build_radar_table_rev1([], [s; r2]);
+            id = radars.site_id(ismember(radars.gmf_serial, ["FAA 000001", "FAA 000098"]));
+            testCase.verifyEqual(id(1), id(2));
+            testCase.verifyEqual(max(radars.site_id), 5);       % no new site: 5 as before
+        end
+
+        function samePointOtherTypeStaysApart(testCase)
+            % Two radar types at one point are two radars.
+            s = testCase.sel;
+            a = s(s.SER == "FAA 000001", :);
+            b = s(s.SER ~= "FAA 000001" & s.RadarType ~= a.RadarType, :);
+            b = b(1, :);
+            b.XLatDD = a.XLatDD; b.XLonDD = a.XLonDD; b.XALClean = a.XALClean + " X";
+            radars = build_radar_table_rev1([], [a; b]);
+            testCase.verifyNotEqual(radars.site_id(1), radars.site_id(2));
+        end
+
+        function nearbyOtherCityStaysApart(testCase)
+            % Same type, another city name, 0.005 deg (about 500 m) away: not
+            % the same point, so the city-name key still decides.
+            s = testCase.sel;
+            r1 = s(s.SER == "FAA 000001", :);
+            r2 = r1;
+            r2.SER = "FAA 000097";
+            r2.XALClean = r1.XALClean + " NEXRAD";
+            r2.XLatDD = r1.XLatDD + 0.005;
+            radars = build_radar_table_rev1([], [r1; r2]);
+            testCase.verifyNotEqual(radars.site_id(1), radars.site_id(2));
+        end
+
         function fortAndFtMatch(testCase)
             s = testCase.sel;
             a = s(s.SER == "FAA 000011", :); a.XALClean = "DALLAS FT WORTH";
