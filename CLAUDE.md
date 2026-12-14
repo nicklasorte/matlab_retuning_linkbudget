@@ -31,4 +31,5 @@ Generic MATLAB code for the radar retuning link budget. **Public repo.**
 
 ## Git
 
-- Push to `main` when Nick asks; otherwise use a branch.
+- Work on a branch, then merge finished work to `main` and push without
+  asking (Nick, December 14, 2026: "Merge to main always").
