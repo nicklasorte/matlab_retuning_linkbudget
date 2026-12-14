@@ -43,8 +43,11 @@ else
 end
 
 order = split_bar(man.cols(man.kind == "order"));
-gi = 0;
-for k = 1:height(man)    % a few pieces; built-ins considered: ismember on table rows keeps T's order
+% Pieces were split in manifest order; rebuild in reverse. Lookups are
+% numbered in manifest order.
+lk = cumsum(man.kind == "group" | man.kind == "roles");
+for k = height(man):-1:1    % a few pieces; built-ins considered: ismember on table rows keeps T's order
+    gi = lk(k);
     switch man.kind(k)
         case "parent"
             pk = split_bar(man.keys(k));
@@ -55,10 +58,8 @@ for k = 1:height(man)    % a few pieces; built-ins considered: ismember on table
             end
             T = [T, P(i, add)]; %#ok<AGROW>
         case "group"
-            gi = gi + 1;
             T = join_constant_columns_rev1([], T, lookups(gi));
         case "roles"
-            gi = gi + 1;
             L = lookups{gi};
             cols = split_bar(man.cols(k));
             for r = split_bar(man.roles(k))

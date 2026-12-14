@@ -15,7 +15,9 @@ function info = write_split_csv_rev1(app, T, file, opts)
 %   read_split_csv_rev1) are dropped after checking that they match it
 %   row for row on parent_keys; reading joins them back.
 %   A manifest <name>_split.csv beside the file records the column order,
-%   the groups, and the parent. read_split_csv_rev1 rebuilds T.
+%   the groups, and the parent. read_split_csv_rev1 rebuilds T. Keyed
+%   groups are split first, then role groups, then the parent's columns,
+%   so a keyed group can use a column that a later piece moves.
 %
 %   groups  struct array: name, keys (string row), cols (string row),
 %           roles (string row; empty for a keyed group)
@@ -43,26 +45,17 @@ end
 [folder, name, ext] = fileparts(file);
 names = string(T.Properties.VariableNames);
 M = T;
-man = table("order", "", strjoin(names, "|"), "", "", VariableNames=["kind", "name", "keys", "cols", "roles"]);
+man = table("order", "", "", strjoin(names, "|"), "", VariableNames=["kind", "name", "keys", "cols", "roles"]);
 parts = struct(lookups={{}}, parent=table());
-if opts.parent_file ~= ""
-    P = read_split_csv_rev1([], opts.parent_file);
-    pk = opts.parent_keys;
-    shared = setdiff(intersect(names, string(P.Properties.VariableNames), "stable"), pk, "stable");
-    [ok, i] = ismember(T(:, pk), P(:, pk), "rows");
-    if ~all(ok)
-        error("retune:splitCsv", "%d rows have no row in the parent file %s.", nnz(~ok), opts.parent_file);
-    end
-    differs = shared(arrayfun(@(c) ~isequaln(T.(c), P.(c)(i)), shared));
-    if ~isempty(differs)
-        error("retune:splitCsv", "Columns differ from the parent file: %s", strjoin(differs, ", "));
-    end
-    M = removevars(M, shared);
-    [~, pn, pe] = fileparts(opts.parent_file);
-    man = [man; table("parent", pn + pe, strjoin(pk, "|"), strjoin(shared, "|"), "", VariableNames=man.Properties.VariableNames)];
-    parts.parent = P;
+% Keyed groups first, then records by role, then the parent's columns, so
+% a keyed group can use columns (like tx_type) that later pieces move;
+% read_split_csv_rev1 rebuilds in the reverse order.
+grp = opts.groups(:)';
+if ~isempty(grp)
+    has_roles = arrayfun(@(x) ~isempty(x.roles), grp);
+    grp = [grp(~has_roles), grp(has_roles)];
 end
-for g = opts.groups(:)'    % a few groups; built-ins considered: split_constant_columns_rev1 does each
+for g = grp    % a few groups; built-ins considered: split_constant_columns_rev1 does each
     try
         if isempty(g.roles)
             [M, L] = split_constant_columns_rev1([], M, g.keys, g.cols);
@@ -87,6 +80,23 @@ for g = opts.groups(:)'    % a few groups; built-ins considered: split_constant_
     parts.lookups{end + 1} = L;
     man = [man; table(string(ternary(isempty(g.roles), "group", "roles")), string(g.name), strjoin(g.keys, "|"), ...
         strjoin(g.cols, "|"), strjoin(g.roles, "|"), VariableNames=man.Properties.VariableNames)]; %#ok<AGROW> a few groups
+end
+if opts.parent_file ~= ""
+    P = read_split_csv_rev1([], opts.parent_file);
+    pk = opts.parent_keys;
+    shared = setdiff(intersect(string(M.Properties.VariableNames), string(P.Properties.VariableNames), "stable"), pk, "stable");
+    [ok, i] = ismember(T(:, pk), P(:, pk), "rows");
+    if ~all(ok)
+        error("retune:splitCsv", "%d rows have no row in the parent file %s.", nnz(~ok), opts.parent_file);
+    end
+    differs = shared(arrayfun(@(c) ~isequaln(T.(c), P.(c)(i)), shared));
+    if ~isempty(differs)
+        error("retune:splitCsv", "Columns differ from the parent file: %s", strjoin(differs, ", "));
+    end
+    M = removevars(M, shared);
+    [~, pn, pe] = fileparts(opts.parent_file);
+    man = [man; table("parent", pn + pe, strjoin(pk, "|"), strjoin(shared, "|"), "", VariableNames=man.Properties.VariableNames)];
+    parts.parent = P;
 end
 parts.main = M;
 parts.manifest = man;
