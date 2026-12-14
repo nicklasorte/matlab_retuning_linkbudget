@@ -73,7 +73,7 @@ end
 
 [site_id, n_joined] = site_ids(radars);
 if n_joined > 0
-    lb_log_rev1(app, sprintf("Sites: %d records joined to a site at the same point under another city name", n_joined));
+    lb_log_rev1(app, sprintf("Sites: %d records in sites joined at the same point under different city names", n_joined));
 end
 counts = accumarray(site_id, 1);
 radars.site_id = site_id;
