@@ -68,6 +68,16 @@ classdef test_step2_pieces_rev1 < matlab.unittest.TestCase
                 "cosited"; "cosited"; "cosited"; "itm"; "itm"]);
         end
 
+        function colocatedNeedsSameLocation(testCase)
+            % Red team RT-15 guard: same site and type but 0.5 km apart is a
+            % free-space pair, not colocated.
+            s = testCase.screen;
+            s.distance_km(1) = 0.5;
+            cfg.settings = struct(fspl_below_km=1);
+            out = classify_pairs_rev1([], s, testCase.radars, cfg);
+            testCase.verifyEqual(out.category(1), "free_space");
+        end
+
         function zeroDistanceWithoutColocationErrors(testCase)
             % Two different radar types at the same point with no cosite
             % setting: free-space loss at 0 km is -Inf, so stop.

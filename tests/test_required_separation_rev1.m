@@ -191,6 +191,43 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
             testCase.verifyFalse(rows.capped_at_gmf(rows.pair_id == 1));
         end
 
+        function marginAtRfsFollowsSchemaSign(testCase)
+            % Red team RT-20. Schema: margin = in_db - I/N at RFS, 0 or
+            % more. Row 1: I/N at 6 MHz = -1.01 dB; in_db 0 -> +1.01 dB.
+            rows = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            testCase.verifyEqual(rows.margin_at_rfs_db(rows.pair_id == 1), 1.01, AbsTol=1e-9);
+        end
+
+        function nonzeroOtrCriterionAndLosses(testCase)
+            % Red team RT-17. OTR 3 dB, criterion -6 dB, ASR-9 tx loss 4 dB,
+            % WSR-88D rx loss 1 dB: I/N without FDR = 90 - 4 + 60 - 250 - 1
+            % + 114.99 = 9.99 dB. On tune: 9.99 - 3 + 6 = 12.99 dB > 0.
+            % Search: 9.99 - 2*df + 6 <= 0 -> df >= 7.995 -> 8 MHz.
+            c = testCase.cfg;
+            c.pairs.in_db(c.pairs.tx_type == "ASR-9" & c.pairs.rx_type == "WSR-88D") = -6;
+            c.systems.tx_loss_db(c.systems.radar_type == "ASR-9") = 4;
+            c.systems.rx_loss_db(c.systems.radar_type == "WSR-88D") = 1;
+            o = testCase.otr;
+            o.otr_db = 3;
+            rows = required_separation_rev1([], testCase.p(1, :), c, testCase.curves, o);
+            testCase.verifyEqual(rows.i_n_no_fdr_db, 9.99, AbsTol=1e-9);
+            testCase.verifyEqual(rows.icm_on_tune_db, 12.99, AbsTol=1e-9);
+            testCase.verifyEqual(rows.delta_f_required_mhz, 8);
+        end
+
+        function evaluatedCarriesIdentity(testCase)
+            % Red team RT-18: the evaluated list carries tx and rx indexes
+            % and serials when the pairs table has them.
+            q = testCase.p;
+            q.tx = (11:16)';
+            q.rx = (21:26)';
+            q.tx_serial = "T" + string(q.tx);
+            q.rx_serial = "R" + string(q.rx);
+            [~, ev] = required_separation_rev1([], q, testCase.cfg, testCase.curves, testCase.otr);
+            testCase.verifyEqual(ev.tx_serial(ev.pair_id == 2), "T12");
+            testCase.verifyEqual(ev.rx(ev.pair_id == 2), 22);
+        end
+
         function nonMonotoneCurveIsConservative(testCase)
             % FDR dips at 8 MHz: 2*df except FDR(8) = 5 dB. Required must be
             % the smallest df at and above which every grid point clears:

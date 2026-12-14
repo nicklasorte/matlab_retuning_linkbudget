@@ -46,6 +46,26 @@ classdef test_write_link_budget_csv_rev1 < matlab.unittest.TestCase
                 "retune:linkBudgetCoverage");
         end
 
+        function missingNonzeroPairErrors(testCase)
+            % Red team RT-21: pair 2 needs 8 MHz in the evaluated list but
+            % has no row, so the write stops.
+            rows = table(1, 6, "icm", VariableNames=["pair_id", "delta_f_required_mhz", "basis"]);
+            ev = table([1; 2], ["icm"; "icm"], [6; 8], VariableNames=["pair_id", "basis", "delta_f_required_mhz"]);
+            testCase.verifyError(@() write_link_budget_csv_rev1([], rows, ev, fullfile(testCase.folder, "m.csv")), ...
+                "retune:linkBudgetCoverage");
+        end
+
+        function atomicTableWrite(testCase)
+            % Red team RT-22: stage tables are written to a temporary name
+            % and moved into place; the file reads back and no part file stays.
+            t = table([1; 2], ["a"; "b"], VariableNames=["x", "y"]);
+            f = fullfile(testCase.folder, "stage.csv");
+            write_table_atomic_rev1(t, f);
+            back = readtable(f, TextType="string", Delimiter=",");
+            testCase.verifyEqual(back.x, [1; 2]);
+            testCase.verifyEmpty(dir(fullfile(testCase.folder, "*.part*")));
+        end
+
         function keywordColumnErrors(testCase)
             % A MATLAB keyword as a column name ("end") can't be read back.
             rows = table(1, 6, "icm", 2, VariableNames=["pair_id", "delta_f_required_mhz", "basis", "end"]);
