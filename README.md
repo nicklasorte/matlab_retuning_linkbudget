@@ -12,10 +12,11 @@ records and made-up fixture files.
 | --- | --- |
 | `matlab_retuning_linkbudget` (this repo, public) | Generic link budget code and tests |
 | [matlab_gmf_functions](https://github.com/nicklasorte/matlab_gmf_functions) (public) | Generic GMF reading, cleaning, and system naming |
-| `general_retuning` (private) | Study inputs (parameter tables, equipment map, exclusion and shared-location lists), run scripts, and outputs in `data/` |
 
-Run the study from `general_retuning`. Its setup function pulls this repo
-and `matlab_gmf_functions` at pinned commits.
+A study that uses this code keeps its own inputs (parameter tables,
+equipment map, exclusion and shared-location lists), run scripts, and
+outputs elsewhere, and pulls this repo and `matlab_gmf_functions` at
+pinned commits.
 
 ## Functions
 

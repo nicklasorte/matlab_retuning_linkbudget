@@ -1,6 +1,6 @@
 classdef test_red_team_rev1 < matlab.unittest.TestCase
     %TEST_RED_TEAM_REV1 Regression tests for red team findings RT-01 to RT-08
-    %   (general_retuning reviews/red-team/2026-12-13-step1-clean-gmf.md).
+    %   from the step 1 review (December 13, 2026).
     %   Each test failed on the code before its fix. Expected values are
     %   worked out by hand in the comments.
 

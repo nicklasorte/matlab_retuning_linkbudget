@@ -8,11 +8,13 @@ Generic MATLAB code for the radar retuning link budget. **Public repo.**
   location keys from real records, or outputs. `.gitignore` blocks `data/`,
   `.xlsx`, `.xls`, `.mat`, and `external/`; don't force-add them.
 - **No study inputs or pre-decisional material.** Parameter tables from
-  working papers, study decisions, and real-data results live in the
-  private `general_retuning` repo. Tests use made-up records
+  working papers, study decisions, and real-data results aren't kept
+  here. Tests use made-up records
   (`matlab_gmf_functions/tests/make_synthetic_gmf_rev1.m`) and made-up
   fixture files (`tests/fixtures/config/`).
 - No credentials or API keys.
+- **Don't mention private repos** by name, link, or file path in code,
+  comments, docs, or commit messages (Nick, December 14, 2026).
 - Generic GMF code goes in `matlab_gmf_functions`, not here.
 
 ## MATLAB rules
