@@ -31,8 +31,8 @@ classdef test_mag_sync_type_pairs_rev1 < matlab.unittest.TestCase
         end
 
         function [m, lk] = run_fake(pairs, tables, varargin)
-            [m, lk] = mag_sync_type_pairs_rev1([], pairs, tables, gain_fn=@fake_gain_sync_rev1, ...
-                prepare_fn=@(a) a, varargin{:});
+            [m, lk] = mag_sync_type_pairs_rev1([], pairs, tables, "gain_fn", @fake_gain_sync_rev1, ...
+                "prepare_fn", @(a) a, varargin{:});
         end
     end
 
