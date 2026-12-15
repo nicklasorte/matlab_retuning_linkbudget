@@ -79,6 +79,20 @@ if ~all(ok_p)
 end
 
 in_db = cfg.pairs.in_db(ip);
+% Two-level I/N (Link Budget Analysis Rev 5, Section 4.5): the on-tune
+% threshold applies at offsets below the boundary, the off-tune threshold
+% at and above it. Single mode: in_db at every offset, boundary NaN.
+two_level = isfield(cfg.settings, "in_mode") && string(cfg.settings.in_mode) == "two_level";
+if two_level
+    in_on = cfg.pairs.in_on_tune_db(ip);
+    in_off = cfg.pairs.in_off_tune_db(ip);
+    in_bnd = cfg.pairs.in_boundary_mhz(ip);
+else
+    in_on = in_db;
+    in_off = in_db;
+    in_bnd = NaN(n, 1);
+end
+th = @(q, df) in_on(q) .* (df < in_bnd(q)) + in_off(q) .* ~(df < in_bnd(q));    % NaN boundary: off (= in_db)
 mac_pct = cfg.pairs.mac_percentile_pct(ip);
 basis = strings(n, 1);
 req = NaN(n, 1);
@@ -130,12 +144,18 @@ if any(lb & ~ok_o)
     error("retune:linkBudgetConfig", "A type pair has no OTR row.");
 end
 otr_v(lb) = otr.otr_db(io(lb));
-icm_on(lb) = i_n0(lb) - otr_v(lb) - in_db(lb);
-ok_on = lb & icm_on <= 0;
-req(ok_on) = 0;
-basis(ok_on) = "on_tune_ok";
-
-search = find(lb & icm_on > 0);
+lbi = find(lb);
+icm_on(lb) = i_n0(lb) - otr_v(lb) - th(lbi, zeros(numel(lbi), 1));
+in_rfs = NaN(n, 1);
+if two_level
+    % An on-tune pass doesn't clear the off-tune offsets: search every pair.
+    search = find(lb);
+else
+    ok_on = lb & icm_on <= 0;
+    req(ok_on) = 0;
+    basis(ok_on) = "on_tune_ok";
+    search = find(lb & icm_on > 0);
+end
 ck = curves.tx_type + "|" + curves.rx_type;
 % Each type pair's curve, sorted once (it was filtered and sorted again for
 % every pair: same curves, same search).
@@ -155,9 +175,14 @@ for q = search'
         error("retune:linkBudgetConfig", "No FDR curve for %s.", key(q));
     end
     c = struct(delta_f_mhz=c_df{j}, fdr_db=c_fdr{j});
-    margin = i_n0(q) - c.fdr_db - in_db(q);
+    margin = i_n0(q) - c.fdr_db - th(q, c.delta_f_mhz);
     bad = find(margin > 0, 1, "last");
-    if isempty(bad)
+    if isempty(bad) && icm_on(q) <= 0
+        basis(q) = "on_tune_ok";    % two-level only: passes on tune and at every offset
+        req(q) = 0;
+        prog.step();
+        continue
+    elseif isempty(bad)
         k = 1;
     elseif bad == numel(c.delta_f_mhz)
         k = [];
@@ -172,6 +197,7 @@ for q = search'
         req(q) = c.delta_f_mhz(k);
         fdr_rfs(q) = c.fdr_db(k);
         i_n_rfs(q) = i_n0(q) - c.fdr_db(k);
+        in_rfs(q) = th(q, c.delta_f_mhz(k));
     end
     prog.step();
 end
@@ -186,7 +212,13 @@ df_cur = abs(p.tx_gmf_freq_mhz - p.rx_gmf_freq_mhz);
 fdr_cur = NaN(n, 1);
 row_set = (req > 0) | basis == "icm_unsolvable";    % current-state FDR for these; final row set below
 need_cur = find(row_set & lb);
-[g, gk] = findgroups(key(need_cur));
+need_cur = need_cur(:);
+if isempty(need_cur)    % findgroups rejects an empty selection (one pair, no row)
+    gk = strings(0, 1);
+    g = zeros(0, 1);
+else
+    [g, gk] = findgroups(key(need_cur));
+end
 for k = 1:numel(gk)
     m = need_cur(g == k);
     t = cfg.tx_mask([cfg.tx_mask.radar_type] == p.tx_type(m(1)));
@@ -196,7 +228,7 @@ for k = 1:numel(gk)
     fdr_cur(m) = f(b);
 end
 i_n_cur = i_n0 - fdr_cur;
-icm_cur = i_n_cur - in_db;
+icm_cur = i_n_cur - th((1:n)', df_cur);
 exceeds = icm_cur > 0;
 % Colocated and cosited pairs have no I/N: today's offset against the rule.
 rule = co | cs;
@@ -226,12 +258,13 @@ for v = ["tx", "rx", "tx_serial", "rx_serial", "tx_type", "rx_type"]
 end
 cat_out = p.category;
 cat_out(lb) = basis(lb);
-all_cols = [p, table(cat_out, basis, in_db, mac_pct, i_n0, otr_v, icm_on, req, fdr_rfs, i_n_rfs, in_db - i_n_rfs, ...
+all_cols = [p, table(cat_out, basis, in_db, mac_pct, i_n0, otr_v, icm_on, req, fdr_rfs, i_n_rfs, in_rfs - i_n_rfs, ...
     df_cur, fdr_cur, i_n_cur, icm_cur, exceeds, calc, capped, meets, shortfall, pair_off, ...
     VariableNames=["category_out", "basis", "in_db", "mac_percentile_pct", "i_n_no_fdr_db", "otr_db", ...
     "icm_on_tune_db", "delta_f_required_mhz", "fdr_at_rfs_db", "i_n_at_rfs_db", "margin_at_rfs_db", ...
     "delta_f_current_mhz", "fdr_current_db", "i_n_current_db", "icm_current_db", "current_exceeds", ...
-    "delta_f_calculated_mhz", "capped_at_gmf", "current_meets_calculated", "shortfall_mhz", "pair_offset_mhz"])];
+    "delta_f_calculated_mhz", "capped_at_gmf", "current_meets_calculated", "shortfall_mhz", "pair_offset_mhz"]), ...
+    table(in_rfs, in_on, in_off, in_bnd, VariableNames=["in_at_rfs_db", "in_on_tune_db", "in_off_tune_db", "in_boundary_mhz"])];
 rows = all_cols(req > 0 | (unsolv & ~capped), :);
 rows.category = rows.category_out;
 rows.category_out = [];
