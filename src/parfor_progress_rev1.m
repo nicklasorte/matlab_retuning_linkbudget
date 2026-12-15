@@ -19,6 +19,9 @@ function p = parfor_progress_rev1(app, label, n_total, opts)
 %                     not in a -batch session or a worker)
 %     log_every_pct   log a line each time this many percent more is done (5)
 %     log_every_s     log a line at least this often while items finish (300)
+%     quiet_s         no lines until the loop has run this long, so short
+%                     loops stay quiet (30)
+%     bar_after_s     open the wait bar only after this long (2)
 %
 %   Built-ins: parallel.pool.DataQueue with afterEach (worker-to-client
 %   messages), waitbar, duration (log time text), tic/toc (not clock and
@@ -36,6 +39,8 @@ arguments
     opts.waitbar (1, 1) logical = can_show_figures()
     opts.log_every_pct (1, 1) double {mustBePositive} = 5
     opts.log_every_s (1, 1) double {mustBePositive} = 300
+    opts.quiet_s (1, 1) double {mustBeNonnegative} = 30
+    opts.bar_after_s (1, 1) double {mustBeNonnegative} = 2
 end
 
 done = 0;
@@ -44,13 +49,7 @@ logged_done = 0;
 t0 = tic;
 t_log = 0;
 h = [];
-if opts.waitbar && n_total > 0
-    try
-        h = waitbar(0, char(label + ": starting"), Name="0%");
-    catch
-        h = [];    % no display: log lines only
-    end
-end
+bar_tried = false;
 
 q = parallel.pool.DataQueue;
 afterEach(q, @(~) step());
@@ -61,6 +60,14 @@ p = struct(queue=q, step=@step, finish=@finish);
         el = toc(t0);
         pct = 100*done/max(n_total, 1);
         bin = floor(pct/opts.log_every_pct);
+        if ~bar_tried && opts.waitbar && el >= opts.bar_after_s
+            bar_tried = true;          % short loops never open a window
+            try
+                h = waitbar(0, char(label + ": starting"), Name="0%");
+            catch
+                h = [];    % no display: log lines only
+            end
+        end
         if ~isempty(h) && isvalid(h)
             % Same look as the older ParForWaitbarCreateMH_time bar: window
             % name is the percent, message has elapsed and remaining time.
@@ -68,7 +75,7 @@ p = struct(queue=q, step=@step, finish=@finish);
                 " - Remaining: " + progress_time_text_rev1(left(el))));
             h.Name = sprintf("%.0f%%", 100*min(done/n_total, 1));
         end
-        if bin > last_bin || el - t_log >= opts.log_every_s
+        if el >= opts.quiet_s && (bin > last_bin || el - t_log >= opts.log_every_s)
             write_line(el);
             last_bin = bin;
         end
@@ -82,7 +89,7 @@ p = struct(queue=q, step=@step, finish=@finish);
             end
             pause(0.05);
         end
-        if n_total > 0 && logged_done ~= done
+        if n_total > 0 && logged_done ~= done && toc(t0) >= opts.quiet_s
             write_line(toc(t0));
         end
         if ~isempty(h) && isvalid(h)
