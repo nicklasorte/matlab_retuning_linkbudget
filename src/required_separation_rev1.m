@@ -49,7 +49,11 @@ function [rows, evaluated] = required_separation_rev1(app, p, cfg, curves, otr)
 %              mac_percentile_pct, pair_offset_mhz, and the inputs
 %   evaluated  every pair: pair_id, category, basis, delta_f_calculated_mhz,
 %              delta_f_required_mhz, capped_at_gmf, and tx, rx,
-%              tx_serial, rx_serial, tx_type, rx_type when p has them
+%              tx_serial, rx_serial, tx_type, rx_type when p has them;
+%              today's state: tx_gmf_freq_mhz, rx_gmf_freq_mhz,
+%              delta_f_current_mhz, in_db, i_n_no_fdr_db, fdr_current_db,
+%              i_n_current_db, icm_current_db (NaN outside the screen and
+%              for colocated and cosited pairs), current_exceeds
 %
 %   FDR at the current GMF offset comes from a direct fdr_sm337_vec_rev1
 %   call at that exact offset (GMF frequencies need not be whole MHz).
@@ -210,8 +214,9 @@ end
 % Current state at the exact GMF offset.
 df_cur = abs(p.tx_gmf_freq_mhz - p.rx_gmf_freq_mhz);
 fdr_cur = NaN(n, 1);
-row_set = (req > 0) | basis == "icm_unsolvable";    % current-state FDR for these; final row set below
-need_cur = find(row_set & lb);
+% Every pair inside the screen gets today's FDR and I/N (a baseline
+% reads them from the evaluated list), not only the pairs with a row.
+need_cur = find(lb);
 need_cur = need_cur(:);
 if isempty(need_cur)    % findgroups rejects an empty selection (one pair, no row)
     gk = strings(0, 1);
@@ -256,6 +261,13 @@ for v = ["tx", "rx", "tx_serial", "rx_serial", "tx_type", "rx_type"]
         evaluated.(v) = p.(v);
     end
 end
+% Today's state for every pair (a baseline at today's frequencies): I/N at today's GMF
+% separation for pairs inside the screen (NaN elsewhere; colocated and
+% cosited pairs have no I/N and exceed when today's offset is below the
+% rule).
+evaluated = [evaluated, table(p.tx_gmf_freq_mhz, p.rx_gmf_freq_mhz, df_cur, in_db, i_n0, fdr_cur, i_n_cur, ...
+    icm_cur, exceeds, VariableNames=["tx_gmf_freq_mhz", "rx_gmf_freq_mhz", "delta_f_current_mhz", "in_db", ...
+    "i_n_no_fdr_db", "fdr_current_db", "i_n_current_db", "icm_current_db", "current_exceeds"])];
 cat_out = p.category;
 cat_out(lb) = basis(lb);
 all_cols = [p, table(cat_out, basis, in_db, mac_pct, i_n0, otr_v, icm_on, req, fdr_rfs, i_n_rfs, in_rfs - i_n_rfs, ...
