@@ -38,6 +38,19 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function curveRowOrderDoesNotMatter(testCase)
+            % Red team RT-01 (December 15, 2026): the FDR curve is sorted by
+            % separation once per type pair; with the rows shuffled, every
+            % result must be the same as with them in order (removing the
+            % sort went unnoticed before).
+            [r1, e1] = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            rs = RandStream("mrg32k3a", Seed=7);
+            shuffled = testCase.curves(randperm(rs, height(testCase.curves)), :);
+            [r2, e2] = required_separation_rev1([], testCase.p, testCase.cfg, shuffled, testCase.otr);
+            testCase.verifyEqual(r2, r1);
+            testCase.verifyEqual(e2, e1);
+        end
+
         function icmPairNeedsSixMhz(testCase)
             % Row 1: I/N without FDR = 90 - 2 + 60 - 250 - 2 + 114.99 = 10.99 dB.
             % On tune (OTR 0): ICM = 10.99 dB > 0. FDR = 2*df must reach
