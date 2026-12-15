@@ -37,6 +37,22 @@ classdef test_parfor_progress_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(strtrim(string(txt)), "");
         end
 
+        function waitBarShowsPercentAndTimes(testCase)
+            % Needs a display. After 2 of 4 steps: window name "50%", message
+            % "<label>: Elapsed: ... - Remaining: ..." (no lost spaces).
+            % Closing the window mid-run must not break later steps.
+            testCase.assumeTrue(feature("ShowFigureWindows") && ~batchStartupOptionUsed, "No display");
+            p = parfor_progress_rev1([], "Test bar", 4, waitbar=true, log_every_pct=100, log_every_s=1e6);
+            p.step(); p.step();
+            h = findall(groot, "Type", "figure", "Name", "50%");
+            testCase.assertNotEmpty(h);
+            msg = string(get(get(findall(h(1), "Type", "axes"), "Title"), "String"));
+            testCase.verifySubstring(msg, "Test bar: Elapsed: ");
+            testCase.verifySubstring(msg, " - Remaining: ");
+            delete(h);
+            evalc("p.step(); p.step(); p.finish();");         % window closed: no error
+        end
+
         function workersReachTheClient(testCase)
             testCase.assumeTrue(canUseParallelPool, "No parallel pool available");
             % 8 sends from parfor; after finish the count is 8 (last line
