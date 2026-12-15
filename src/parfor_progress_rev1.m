@@ -7,7 +7,8 @@ function p = parfor_progress_rev1(app, label, n_total, opts)
 %   loop: it waits briefly for sends still in flight, writes the last line,
 %   and closes the wait bar.
 %
-%   Each update moves the wait bar (title: elapsed and remaining time) and,
+%   Each update moves the wait bar (window name: percent done; message:
+%   "<label>: Elapsed: 12 Mins - Remaining: 30 Mins") and,
 %   every log_every_pct percent or log_every_s seconds, writes a line
 %   through lb_log_rev1, for example
 %     "Path loss pieces: 120 of 381 (31%), 00:12:40 elapsed, about 00:27:35 left"
@@ -20,8 +21,13 @@ function p = parfor_progress_rev1(app, label, n_total, opts)
 %     log_every_s     log a line at least this often while items finish (300)
 %
 %   Built-ins: parallel.pool.DataQueue with afterEach (worker-to-client
-%   messages), waitbar, duration (time text). The pattern follows the
-%   DataQueue wait bar with remaining time that the older retuning code used.
+%   messages), waitbar, duration (log time text), tic/toc (not clock and
+%   etime, which jump when the system clock changes). The look follows the
+%   DataQueue wait bar the older retuning code used, with its fixes: the
+%   count goes up before drawing (no 0% first update or stop short of
+%   100%), string concatenation keeps spaces (strcat drops them), a closed
+%   window stops updates instead of erroring, and no display means log
+%   lines only.
 
 arguments
     app
@@ -40,7 +46,7 @@ t_log = 0;
 h = [];
 if opts.waitbar && n_total > 0
     try
-        h = waitbar(0, label + ": starting", Name=label);
+        h = waitbar(0, char(label + ": starting"), Name="0%");
     catch
         h = [];    % no display: log lines only
     end
@@ -56,8 +62,11 @@ p = struct(queue=q, step=@step, finish=@finish);
         pct = 100*done/max(n_total, 1);
         bin = floor(pct/opts.log_every_pct);
         if ~isempty(h) && isvalid(h)
-            waitbar(min(done/n_total, 1), h, sprintf("%s: %d of %d, %s elapsed, about %s left", ...
-                label, done, n_total, fmt(el), fmt(left(el))));
+            % Same look as the older ParForWaitbarCreateMH_time bar: window
+            % name is the percent, message has elapsed and remaining time.
+            waitbar(min(done/n_total, 1), h, char(label + ": Elapsed: " + progress_time_text_rev1(el) + ...
+                " - Remaining: " + progress_time_text_rev1(left(el))));
+            h.Name = sprintf("%.0f%%", 100*min(done/n_total, 1));
         end
         if bin > last_bin || el - t_log >= opts.log_every_s
             write_line(el);
