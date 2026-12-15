@@ -23,7 +23,14 @@ function [result, info] = pathloss_cache_rev1(app, tx, rx, sig, cache_dir, opts)
 %
 %   Name-value options:
 %     compute_fn  function handle [loss_db, elev_deg (N-by-2), mode_code] =
-%                 fn(tx, rx); default calls itm_pathloss_rev1 with sig
+%                 fn(tx, rx); default calls itm_pathloss_rev1 with sig. A
+%                 function that takes a third argument, fn(tx, rx,
+%                 progress), calls progress(1) after each path itself
+%     progress    function handle progress(n) called as paths finish: once
+%                 for the paths found in the cache, then after each path
+%                 (a compute_fn that takes progress) or each chunk (one
+%                 that doesn't). Nick, December 15, 2026: the wait bar
+%                 moves for each path calculated, not each chunk
 %     parallel    true to compute chunks on the current pool (false)
 %     chunk       paths per chunk (200); the cache is saved after every
 %                 chunk, so an interrupted run resumes where it stopped
@@ -46,6 +53,7 @@ arguments
     opts.parallel (1, 1) logical = false
     opts.chunk (1, 1) double {mustBeInteger, mustBePositive} = 200
     opts.cache_name (1, 1) string = ""
+    opts.progress = []
 end
 
 if size(tx, 1) ~= size(rx, 1)
@@ -81,6 +89,19 @@ todo = find(~have);
 n_cached = sum(have);
 lb_log_rev1(app, sprintf("Path loss: %d rows, %d unique directed paths, %d in cache, %d to compute", ...
     size(tx, 1), numel(ukeys), n_cached, numel(todo)));
+progress = opts.progress;
+if isempty(progress)
+    progress = @(n) [];
+end
+if n_cached > 0
+    progress(n_cached);
+end
+per_path = nargin(fn) >= 3 || nargin(fn) < 0;   % the function reports each path itself (varargin counts)
+if per_path
+    call = @(t, r) fn(t, r, progress);
+else
+    call = fn;
+end
 
 % Compute the missing paths in chunks; save after each chunk.
 chunks = cell(ceil(numel(todo)/opts.chunk), 1);
@@ -91,20 +112,28 @@ if opts.parallel && ~isempty(chunks)
     futures = parallel.FevalFuture.empty;
     for c = 1:numel(chunks)
         i = first(chunks{c});
-        futures(c) = parfeval(fn, 3, tx(i, :), rx(i, :));
+        if per_path
+            futures(c) = parfeval(@(t, r) fn(t, r, @(n) []), 3, tx(i, :), rx(i, :));   % counted per chunk below
+        else
+            futures(c) = parfeval(fn, 3, tx(i, :), rx(i, :));
+        end
     end
     for c = 1:numel(chunks)
         [ci, L, E, M] = fetchNext(futures);
         cache = add_rows(cache, ukeys(chunks{ci}), L, E, M);
         save_cache(cache_file, cache);
+        progress(numel(chunks{ci}));
         lb_log_rev1(app, sprintf("Path loss: chunk %d of %d done", c, numel(chunks)));
     end
 else
     for c = 1:numel(chunks)
         i = first(chunks{c});
-        [L, E, M] = feval(fn, tx(i, :), rx(i, :));
+        [L, E, M] = call(tx(i, :), rx(i, :));
         cache = add_rows(cache, ukeys(chunks{c}), L, E, M);
         save_cache(cache_file, cache);
+        if ~per_path
+            progress(numel(chunks{c}));
+        end
         lb_log_rev1(app, sprintf("Path loss: chunk %d of %d done", c, numel(chunks)));
     end
 end

@@ -78,6 +78,35 @@ classdef test_pathloss_cache_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(r.loss_db, 185);      % 100 + 25 + 60
         end
 
+        function progressCountsEveryPath(testCase)
+            % Nick, December 15, 2026: the wait bar moves for each path
+            % calculated, not each chunk. Five paths, one already cached:
+            % the progress counts add up to 5 (1 cached at once, 4 computed).
+            % A loss function that takes a third argument reports each path
+            % itself: 4 calls of 1. One that doesn't is counted per chunk.
+            pathloss_cache_rev1([], [38 -77 20], [39 -77 30], testCase.sig, testCase.folder, compute_fn=@fake_loss_rev1);
+            tx = [38 -77 20; 38 -77 21; 38 -77 22; 38 -77 23; 38 -77 24];
+            rx = repmat([39 -77 30], 5, 1);
+            got = zeros(0, 1);
+            function tick(k)
+                got(end + 1, 1) = k;
+            end
+            function [L, E, M] = per_path(t, r, progress)
+                [L, E, M] = fake_loss_rev1(t, r);
+                for j = 1:size(t, 1)
+                    progress(1);
+                end
+            end
+            pathloss_cache_rev1([], tx, rx, testCase.sig, testCase.folder, compute_fn=@per_path, progress=@tick);
+            testCase.verifyEqual(sum(got), 5);
+            testCase.verifyEqual(got, [1; 1; 1; 1; 1]);          % 1 cached, then one per computed path
+            got = zeros(0, 1);
+            tx2 = tx;
+            tx2(:, 3) = tx2(:, 3) + 10;                        % 5 new paths, batched function
+            pathloss_cache_rev1([], tx2, rx, testCase.sig, testCase.folder, compute_fn=@fake_loss_rev1, progress=@tick, chunk=2);
+            testCase.verifyEqual(got, [2; 2; 1]);              % one count per chunk of 2
+        end
+
         function noTempFilesLeft(testCase)
             pathloss_cache_rev1([], [38 -77 20], [39 -77 30], testCase.sig, testCase.folder, compute_fn=@fake_loss_rev1);
             testCase.verifyEmpty(dir(fullfile(testCase.folder, "*.part*")));
