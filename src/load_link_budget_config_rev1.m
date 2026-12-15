@@ -140,6 +140,27 @@ end
 if any(pairs.mac_percentile_pct <= 0 | pairs.mac_percentile_pct > 100)
     error("retune:linkBudgetConfig", "mac_percentile_pct must be in (0, 100].");
 end
+% Two-level I/N (run setting in_mode = two_level): an on-tune threshold
+% below in_boundary_mhz and an off-tune threshold at and above it, per pair.
+if isfield(settings, "in_mode") && string(settings.in_mode) == "two_level"
+    need = ["in_on_tune_db", "in_off_tune_db", "in_boundary_mhz"];
+    miss = setdiff(need, string(pairs.Properties.VariableNames));
+    if ~isempty(miss)
+        error("retune:linkBudgetConfig", "in_mode two_level needs pair_inputs column %s.", strjoin(miss, ", "));
+    end
+    v = [pairs.in_on_tune_db, pairs.in_off_tune_db, pairs.in_boundary_mhz];
+    if ~isnumeric(v) || any(~isfinite(v), "all")
+        error("retune:linkBudgetConfig", "Two-level I/N columns must be numbers on every pair row.");
+    end
+    if any(v(:, 1:2) < floor_db, "all")
+        error("retune:linkBudgetConfig", "pair_inputs has a two-level I/N below the %g dB floor.", floor_db);
+    end
+    if any(v(:, 3) < 0)
+        error("retune:linkBudgetConfig", "in_boundary_mhz must be 0 or more.");
+    end
+elseif isfield(settings, "in_mode") && string(settings.in_mode) ~= "single"
+    error("retune:linkBudgetConfig", "in_mode must be single or two_level.");
+end
 kinds = string(pairs.in_kind);
 if any(kinds == "TODO")
     todo(end+1, 1) = "pair_inputs: in_kind (peak or average, single-entry or aggregate)";
@@ -160,7 +181,8 @@ opts = detectImportOptions(file, Delimiter=",", VariableNamingRule="preserve", .
 opts.VariableNamesLine = 1;
 opts.DataLines = [2 Inf];
 names = string(opts.VariableNames);
-text = setdiff(names, ["delta_f_mhz", "attenuation_db", "mac_percentile_pct", "in_db"]);
+text = setdiff(names, ["delta_f_mhz", "attenuation_db", "mac_percentile_pct", "in_db", ...
+    "in_on_tune_db", "in_off_tune_db", "in_boundary_mhz"]);
 opts = setvartype(opts, cellstr(text), "string");
 T = readtable(file, opts);
 end

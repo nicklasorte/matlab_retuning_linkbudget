@@ -65,17 +65,21 @@ otr_db,dB,double,FDR,On-tune rejection: FDR at 0 MHz offset,Piece 2
 in_kind,,string,I/N,"peak or average, and single-entry; must match fdr_kind",Run settings
 in_db,dB,double,I/N,I/N threshold for this pair,link_budget/config/pair_inputs
 in_source,,string,I/N,"Source of in_db: the pair inputs table default, or a pair override",link_budget/config/pair_inputs
+in_on_tune_db,dB,double,I/N,"On-tune I/N threshold, used at offsets below in_boundary_mhz; equals in_db when in_mode is single",link_budget/config/pair_inputs (Link Budget Analysis Rev 5 Section 4.5)
+in_off_tune_db,dB,double,I/N,"Off-tune I/N threshold, used at offsets at and above in_boundary_mhz; equals in_db when in_mode is single",link_budget/config/pair_inputs (Link Budget Analysis Rev 5 Section 4.5)
+in_boundary_mhz,MHz,double,I/N,Offset where the off-tune threshold starts; NaN when in_mode is single,link_budget/config/pair_inputs
+in_at_rfs_db,dB,double,Check,I/N threshold at the required separation (on-tune or off-tune),Check
 i_n_no_fdr_db,dB,double,Result,I/N before FDR = tx_peak_power_dbm - tx_loss_db + mac_dbi - pathloss_db - rx_loss_db - rx_noise_dbm,Equation 1 without FDR
 icm_on_tune_db,dB,double,Result,On-tune margin = i_n_no_fdr_db - otr_db - in_db; 0 or less means no separation needed,Link budget paper equation 6
 delta_f_current_mhz,MHz,double,Current,Current offset = tx_gmf_freq_mhz - rx_gmf_freq_mhz,GMF
 fdr_current_db,dB,double,Current,FDR at the current offset,Piece 2
 i_n_current_db,dB,double,Current,I/N at current frequencies = i_n_no_fdr_db - fdr_current_db,Baseline check
-icm_current_db,dB,double,Current,Margin at current frequencies = i_n_current_db - in_db; above 0 means the current pair exceeds its threshold,Link budget paper equation 6
+icm_current_db,dB,double,Current,Margin at current frequencies = i_n_current_db - the threshold at today's offset; above 0 means the current pair exceeds its threshold,Link budget paper equation 6
 current_exceeds,,logical,Current,true when icm_current_db > 0 (the pair exceeds its I/N threshold at today's GMF frequencies),icm_current_db
 delta_f_required_mhz,MHz,double,Result,The single required frequency separation: the smallest offset magnitude at which I/N stays at or below in_db on both sides of the receiver frequency; the GA constraint,Piece 6
 fdr_at_rfs_db,dB,double,Check,FDR at delta_f_required_mhz on the side that sets it (the smaller FDR of the two sides),Piece 2
 i_n_at_rfs_db,dB,double,Check,I/N at the required separation = i_n_no_fdr_db - fdr_at_rfs_db,Check
-margin_at_rfs_db,dB,double,Check,in_db - i_n_at_rfs_db; must be 0 or more,Check
+margin_at_rfs_db,dB,double,Check,in_at_rfs_db - i_n_at_rfs_db; must be 0 or more,Check
 pair_offset_mhz,MHz,double,Colocated,For two records of one radar: the pair offset the analyst provides for each system,link_budget/link_budget/config/radar_systems
 pair_offset_rule,,string,Colocated,fixed or minimum; decision D5,link_budget/config/radar_systems
 notes,,string,Run,"Warnings for this row, for example a path under 1 km or an ITM validity warning",All pieces
