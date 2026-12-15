@@ -60,6 +60,24 @@ classdef test_parfor_progress_rev1 < matlab.unittest.TestCase
             evalc("p.step(); p.step(); p.finish();");         % window closed: no error
         end
 
+        function blocksAddUp(testCase)
+            % n = 10, block 3: parfor-style sends at k = 3, 6, 9 add 3 each
+            % (9), and the remainder step adds 1: last line 10 of 10 (100%).
+            p = parfor_progress_rev1([], "Blocks", 10, waitbar=false, quiet_s=0, log_every_pct=100, log_every_s=1e6);
+            testCase.verifyEqual(p.block(10, 3), 3);
+            txt = evalc("for k = 1:10, if mod(k, 3) == 0, p.step(3); end, end, p.step(10 - 3*floor(10/3)); p.finish();");
+            lines = splitlines(strtrim(string(txt)));
+            testCase.verifySubstring(lines(end), "Blocks: 10 of 10 (100%)");
+        end
+
+        function blockSizeIsHalfAPercent(testCase)
+            % 313,684 items: ceil(313684/200) = 1569 per send; 357 items: 2
+            p = parfor_progress_rev1([], "B", 1, waitbar=false);
+            testCase.verifyEqual(p.block(313684), 1569);
+            testCase.verifyEqual(p.block(357), 2);
+            testCase.verifyEqual(p.block(0), 1);
+        end
+
         function workersReachTheClient(testCase)
             testCase.assumeTrue(canUseParallelPool, "No parallel pool available");
             % 8 sends from parfor; after finish the count is 8 (last line
