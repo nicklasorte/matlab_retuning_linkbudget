@@ -32,6 +32,13 @@ classdef test_parfor_progress_rev1 < matlab.unittest.TestCase
             testCase.verifySubstring(lines(1), "Test pieces: 3 of 10 (30%)");
         end
 
+        function quickLoopIsQuiet(testCase)
+            % Default settings: a loop that ends within 30 s writes no
+            % progress lines at all (4 steps take milliseconds).
+            txt = evalc("p = parfor_progress_rev1([], ""Quick"", 4, waitbar=false); for k = 1:4, p.step(); end, p.finish();");
+            testCase.verifyEqual(strtrim(string(txt)), "");
+        end
+
         function zeroItemsIsQuiet(testCase)
             txt = evalc("run_steps(0, 5)");
             testCase.verifyEqual(strtrim(string(txt)), "");
@@ -42,7 +49,7 @@ classdef test_parfor_progress_rev1 < matlab.unittest.TestCase
             % "<label>: Elapsed: ... - Remaining: ..." (no lost spaces).
             % Closing the window mid-run must not break later steps.
             testCase.assumeTrue(feature("ShowFigureWindows") && ~batchStartupOptionUsed, "No display");
-            p = parfor_progress_rev1([], "Test bar", 4, waitbar=true, log_every_pct=100, log_every_s=1e6);
+            p = parfor_progress_rev1([], "Test bar", 4, waitbar=true, quiet_s=0, bar_after_s=0, log_every_pct=100, log_every_s=1e6);
             p.step(); p.step();
             h = findall(groot, "Type", "figure", "Name", "50%");
             testCase.assertNotEmpty(h);
@@ -68,7 +75,7 @@ function run_steps(n, every, n_run)
 if nargin < 3
     n_run = n;
 end
-p = parfor_progress_rev1([], "Test pieces", n, waitbar=false, log_every_pct=every, log_every_s=1e6);
+p = parfor_progress_rev1([], "Test pieces", n, waitbar=false, quiet_s=0, log_every_pct=every, log_every_s=1e6);
 for k = 1:n_run
     p.step();
 end
@@ -76,7 +83,7 @@ p.finish();
 end
 
 function run_parfor(n)
-p = parfor_progress_rev1([], "Test pieces", n, waitbar=false, log_every_pct=100, log_every_s=1e6);
+p = parfor_progress_rev1([], "Test pieces", n, waitbar=false, quiet_s=0, log_every_pct=100, log_every_s=1e6);
 q = p.queue;
 parfor k = 1:n
     send(q, k);
