@@ -70,9 +70,8 @@ classdef test_build_radar_table_rev1 < matlab.unittest.TestCase
         end
 
         function samePointOtherCityIsOneSite(testCase)
-            % One radar filed twice at the same point under two city names
-            % (two Alaska NEXRADs in a nationwide GMF pull): one site, so
-            % the site rules see both records.
+            % One radar filed twice at the same point under two city names:
+            % one site, so the site rules see both records.
             s = testCase.sel;
             r1 = s(s.SER == "FAA 000001", :);
             r2 = r1;

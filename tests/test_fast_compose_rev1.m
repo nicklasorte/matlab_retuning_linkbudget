@@ -27,6 +27,14 @@ classdef test_fast_compose_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(fast_compose_rev1(f, MM), expected);
         end
 
+        function wrongColumnCountStops(testCase)
+            % Red team RT-04: compose errors when the matrix has a different
+            % number of columns than the format has fields; so does this.
+            testCase.verifyError(@() fast_compose_rev1("%g,%g", [1 2 3]), "retune:fastCompose");
+            testCase.verifyError(@() fast_compose_rev1("%g,%g,%g", [1 2]), "retune:fastCompose");
+            testCase.verifyEqual(fast_compose_rev1("%g%%,%g", [1 2]), "1%,2");   % %% is a literal, not a field
+        end
+
         function noRows(testCase)
             testCase.verifyEqual(fast_compose_rev1("%g,%g", zeros(0, 2)), strings(0, 1));
         end

@@ -17,7 +17,11 @@ arguments
 end
 miss = logical(t.dropped_check) & ~logical(t.within_se) & t.pathloss_db < t.rpl_db;
 n = sum(miss);
-t.screen_promoted = miss;
+before = false(height(t), 1);
+if any(string(t.Properties.VariableNames) == "screen_promoted")
+    before = logical(t.screen_promoted);     % run twice: keep the pairs promoted the first time (red team RT-03)
+end
+t.screen_promoted = before | miss;
 if n > 0
     t.within_se(miss) = 1;
     lb_log_rev1(app, sprintf("Screen misses: %d dropped pairs join the link budget (terrain loss below the required path loss, worst by %.1f dB)", ...
