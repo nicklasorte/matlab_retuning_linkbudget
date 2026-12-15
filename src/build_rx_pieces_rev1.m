@@ -36,7 +36,7 @@ end
 rows = find(keep);
 
 % One key per radar, then indexed: building it per pair with compose took
-% 300 s for 157,000 pairs (the same text either way).
+% minutes for a hundred thousand pairs (the same text either way).
 radar_keys = fast_compose_rev1("%.10g,%.10g,%.6g", [radars.lat_deg, radars.lon_deg, radars.ant_height_m]);
 rx_keys = radar_keys(screen.rx(rows));
 tx_keys = radar_keys(screen.tx(rows));
