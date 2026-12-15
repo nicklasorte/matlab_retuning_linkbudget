@@ -25,6 +25,10 @@ function [loss_db, elev_deg, mode_code] = itm_seadlib_compute_rev1(tx, rx, sig, 
 %   without raising an error; here any such value, or NaN, stops the run
 %   (retune:seadlib).
 %
+%   Name-value option progress: a function progress(n), called with 1 after
+%   each path (pathloss_cache_rev1 passes the wait bar's; Nick, December
+%   15, 2026: update the wait bar for each path calculated).
+%
 %   Name-value options (tests): call_fn, a function [loss, mode] =
 %   fn(TxHtm, RxHtm, Refrac, Conduct, Dielectric, FreqMHz, RadClim, Tpol,
 %   ConfPct, RelPct, TxLat, TxLon, RxLat, RxLon, TerHandler, TerDirectory)
@@ -40,6 +44,7 @@ arguments
     sig (1, 1) struct
     opts.call_fn = []
     opts.n0_fn = []
+    opts.progress = []
 end
 
 n = size(tx, 1);
@@ -75,6 +80,9 @@ for k = 1:n    % one DLL call per path; built-ins considered: the DLL takes one 
     end
     loss_db(k) = L(1);
     mode_code(k) = m;
+    if ~isempty(opts.progress)
+        opts.progress(1);
+    end
 end
 elev_deg = smooth_earth_takeoff_rev1([], tx(:, 3), rx(:, 3), d_m / 1000, N_0);
 end

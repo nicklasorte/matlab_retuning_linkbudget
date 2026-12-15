@@ -59,17 +59,28 @@ timeout = opts.claim_timeout_s;
 rx_o = pieces.rx(order, :);
 tx_o = pieces.tx(order);
 names_o = names(order);
-prog = parfor_progress_rev1(app, "Path loss pieces", n);
+% Progress counts paths, not pieces: the wait bar moves as each path is
+% calculated (Nick, December 15, 2026), or each chunk for a batched loss
+% function (pathloss_cache_rev1, progress). A piece claimed by another
+% server counts all its paths at once.
+n_paths = cellfun(@(t) size(t, 1), tx_o);
+prog = parfor_progress_rev1(app, "Path loss paths", sum(n_paths));
 q = prog.queue;
 if opts.parallel
     parfor j = 1:n
-        [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout);
-        send(q, 1);
+        tick = @(k) send(q, k);
+        [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout, tick);
+        if status(j) ~= "done"
+            send(q, n_paths(j));
+        end
     end
 else
+    tick = @(k) prog.step(k);
     for j = 1:n
-        [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout);
-        prog.step();
+        [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout, tick);
+        if status(j) ~= "done"
+            prog.step(n_paths(j));
+        end
     end
 end
 prog.finish();
@@ -80,7 +91,7 @@ lb_log_rev1(app, sprintf("Pieces: %d done, %d claimed by another server; %d path
 end
 
 % -------------------------------------------------------------------------
-function [st, nc, nk] = run_one(rx, tx, name, sig, cache_dir, fn, claim_dir, timeout)
+function [st, nc, nk] = run_one(rx, tx, name, sig, cache_dir, fn, claim_dir, timeout, tick)
 st = "done";
 nc = 0;
 nk = 0;
@@ -94,7 +105,7 @@ if claim_dir ~= ""
 end
 cleaner = onCleanup(@() drop_claim(claim));
 [~, info] = pathloss_cache_rev1([], tx, repmat(rx, size(tx, 1), 1), sig, cache_dir, ...
-    compute_fn=fn, cache_name=name);
+    compute_fn=fn, cache_name=name, progress=tick);
 nc = info.n_computed;
 nk = info.n_cached;
 clear cleaner
