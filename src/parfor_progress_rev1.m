@@ -2,8 +2,10 @@ function p = parfor_progress_rev1(app, label, n_total, opts)
 %parfor_progress_rev1  Progress for a parfor loop: a wait bar and log lines.
 %
 %   p = parfor_progress_rev1(app, label, n_total) makes a progress reporter
-%   for a loop of n_total items. Workers call send(p.queue, 1) once per
-%   finished item; a serial loop calls p.step(). Call p.finish() after the
+%   for a loop of n_total items. In parfor, with b = p.block(n_total),
+%   items with mod(k, b) == 0 call send(p.queue, b), and after the loop
+%   p.step(n_total - b*floor(n_total/b)) adds the rest; a serial loop calls
+%   p.step() per item (or p.step(n) for n items). Call p.finish() after the
 %   loop: it waits briefly for sends still in flight, writes the last line,
 %   and closes the wait bar.
 %
@@ -52,11 +54,16 @@ h = [];
 bar_tried = false;
 
 q = parallel.pool.DataQueue;
-afterEach(q, @(~) step());
-p = struct(queue=q, step=@step, finish=@finish);
+t_bar = -Inf;
+afterEach(q, @(x) step(x));
+p = struct(queue=q, step=@step, finish=@finish, block=@block);
 
-    function step()
-        done = done + 1;
+    function step(n_add)
+        % n_add items finished (1 by default); workers send counts.
+        if nargin < 1
+            n_add = 1;
+        end
+        done = done + n_add;
         el = toc(t0);
         pct = 100*done/max(n_total, 1);
         bin = floor(pct/opts.log_every_pct);
@@ -68,7 +75,8 @@ p = struct(queue=q, step=@step, finish=@finish);
                 h = [];    % no display: log lines only
             end
         end
-        if ~isempty(h) && isvalid(h)
+        if ~isempty(h) && isvalid(h) && (el - t_bar >= 0.25 || done >= n_total)
+            t_bar = el;            % redraw at most 4 times a second
             % Same look as the older ParForWaitbarCreateMH_time bar: window
             % name is the percent, message has elapsed and remaining time.
             waitbar(min(done/n_total, 1), h, char(label + ": Elapsed: " + progress_time_text_rev1(el) + ...
@@ -96,6 +104,16 @@ p = struct(queue=q, step=@step, finish=@finish);
             delete(h);
         end
         delete(q);
+    end
+
+    function b = block(n, b_fixed)
+        % Items per send from parfor: about 0.5 percent of n, so a big loop
+        % sends about 200 messages, not one per item.
+        if nargin >= 2
+            b = b_fixed;
+        else
+            b = max(1, ceil(n/200));
+        end
     end
 
     function write_line(el)

@@ -64,7 +64,7 @@ q = prog.queue;
 if opts.parallel
     parfor j = 1:n
         [status(j), n_comp(j), n_cach(j)] = run_one(rx_o(j, :), tx_o{j}, names_o(j), sig, cache_dir, fn, claim_dir, timeout);
-        send(q, j);
+        send(q, 1);
     end
 else
     for j = 1:n

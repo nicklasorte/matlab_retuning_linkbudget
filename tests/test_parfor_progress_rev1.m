@@ -104,7 +104,7 @@ function run_parfor(n)
 p = parfor_progress_rev1([], "Test pieces", n, waitbar=false, quiet_s=0, log_every_pct=100, log_every_s=1e6);
 q = p.queue;
 parfor k = 1:n
-    send(q, k);
+    send(q, 1);
 end
 p.finish();
 end

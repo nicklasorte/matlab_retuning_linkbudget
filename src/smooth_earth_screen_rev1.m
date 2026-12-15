@@ -110,11 +110,15 @@ ht_i = h_t(idx); hr_i = h_r(idx); d_i = d(idx); n0_i = n0(idx);
 li = zeros(numel(idx), 1);
 prog = parfor_progress_rev1(app, "Smooth-earth screen", numel(idx));
 pq = prog.queue;
+blk = prog.block(numel(idx));      % one message per block, not per pair
 if opts.parallel
     parfor k = 1:numel(idx)
         li(k) = area_loss(ht_i(k), hr_i(k), d_i(k), f, n0_i(k), itm);
-        send(pq, k);
+        if mod(k, blk) == 0
+            send(pq, blk);
+        end
     end
+    prog.step(numel(idx) - blk*floor(numel(idx)/blk));
 else
     for k = 1:numel(idx)
         li(k) = area_loss(ht_i(k), hr_i(k), d_i(k), f, n0_i(k), itm);
@@ -134,11 +138,15 @@ if opts.solve_limit
     fs_lim = s.fspl_below_km;
     prog = parfor_progress_rev1(app, "Smooth-earth limits", numel(w));
     pq = prog.queue;
+    blk = prog.block(numel(w));
     if opts.parallel
         parfor k = 1:numel(w)
             lw(k) = solve_limit(ht_w(k), hr_w(k), d_w(k), f, n0_w(k), rpl_w(k), itm, fs_lim);
-            send(pq, k);
+            if mod(k, blk) == 0
+                send(pq, blk);
+            end
         end
+        prog.step(numel(w) - blk*floor(numel(w)/blk));
     else
         for k = 1:numel(w)
             lw(k) = solve_limit(ht_w(k), hr_w(k), d_w(k), f, n0_w(k), rpl_w(k), itm, fs_lim);
