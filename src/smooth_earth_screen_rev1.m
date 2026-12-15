@@ -108,15 +108,20 @@ idx = find(~is_fs);
 % Slice before the loop so parfor sends each worker only its rows.
 ht_i = h_t(idx); hr_i = h_r(idx); d_i = d(idx); n0_i = n0(idx);
 li = zeros(numel(idx), 1);
+prog = parfor_progress_rev1(app, "Smooth-earth screen", numel(idx));
+pq = prog.queue;
 if opts.parallel
     parfor k = 1:numel(idx)
         li(k) = area_loss(ht_i(k), hr_i(k), d_i(k), f, n0_i(k), itm);
+        send(pq, k);
     end
 else
     for k = 1:numel(idx)
         li(k) = area_loss(ht_i(k), hr_i(k), d_i(k), f, n0_i(k), itm);
+        prog.step();
     end
 end
+prog.finish();
 loss(idx) = li;
 within = loss < rpl;
 
@@ -127,15 +132,20 @@ if opts.solve_limit
     ht_w = h_t(w); hr_w = h_r(w); d_w = d(w); n0_w = n0(w); rpl_w = rpl(w);
     lw = NaN(numel(w), 1);
     fs_lim = s.fspl_below_km;
+    prog = parfor_progress_rev1(app, "Smooth-earth limits", numel(w));
+    pq = prog.queue;
     if opts.parallel
         parfor k = 1:numel(w)
             lw(k) = solve_limit(ht_w(k), hr_w(k), d_w(k), f, n0_w(k), rpl_w(k), itm, fs_lim);
+            send(pq, k);
         end
     else
         for k = 1:numel(w)
             lw(k) = solve_limit(ht_w(k), hr_w(k), d_w(k), f, n0_w(k), rpl_w(k), itm, fs_lim);
+            prog.step();
         end
     end
+    prog.finish();
     lim(w) = lw;
 end
 

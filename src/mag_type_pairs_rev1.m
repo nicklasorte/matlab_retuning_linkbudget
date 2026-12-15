@@ -70,6 +70,7 @@ parts = cell(n_g, 1);
 n_pairs = zeros(n_g, 1);
 n_unique = zeros(n_g, 1);
 warn = strings(n_g, 1);
+prog = parfor_progress_rev1(app, "Mutual antenna gain", n_g);
 for k = 1:n_g
     rows = find(g == k);
     [u, ~, back] = unique(el(rows, :), "rows");
@@ -91,7 +92,9 @@ for k = 1:n_g
     lb_log_rev1(app, sprintf("Mutual antenna gain: %s -> %s at %g%%: %d pairs, %d unique angle pairs%s", ...
         gt(k), gr(k), gp(k), n_pairs(k), n_unique(k), ...
         string(ifelse(warn(k) == "", "", "; warning " + warn(k)))));
+    prog.step();
 end
+prog.finish();
 lookup = vertcat(parts{:});
 info = table(gt, gr, gp, n_pairs, n_unique, warn, repmat(lo, n_g, 1), repmat(hi, n_g, 1), ...
     VariableNames=["tx_type", "rx_type", "pct", "n_pairs", "n_unique", "warning", "el_min_deg", "el_max_deg"]);

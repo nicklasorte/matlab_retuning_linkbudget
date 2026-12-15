@@ -35,9 +35,11 @@ if ~isempty(opts.states)
 end
 rows = find(keep);
 
-key = @(i) compose("%.10g,%.10g,%.6g", radars.lat_deg(i), radars.lon_deg(i), radars.ant_height_m(i));
-rx_keys = key(screen.rx(rows));
-tx_keys = key(screen.tx(rows));
+% One key per radar, then indexed: building it per pair with compose took
+% 300 s for 157,000 pairs (the same text either way).
+radar_keys = fast_compose_rev1("%.10g,%.10g,%.6g", [radars.lat_deg, radars.lon_deg, radars.ant_height_m]);
+rx_keys = radar_keys(screen.rx(rows));
+tx_keys = radar_keys(screen.tx(rows));
 [u_rx, first_rx, piece_of] = unique(rx_keys, "stable");
 
 n = numel(u_rx);

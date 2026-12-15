@@ -72,7 +72,7 @@ else
 end
 
 % Directed path keys, full input precision.
-keys = compose("%.10g,%.10g,%.6g>%.10g,%.10g,%.6g", tx(:, 1), tx(:, 2), tx(:, 3), rx(:, 1), rx(:, 2), rx(:, 3));
+keys = fast_compose_rev1("%.10g,%.10g,%.6g>%.10g,%.10g,%.6g", [tx, rx]);   % same text as compose, faster
 [ukeys, first, row_to_u] = unique(keys, "stable");
 
 cache = load_cache(cache_file, sig_json);

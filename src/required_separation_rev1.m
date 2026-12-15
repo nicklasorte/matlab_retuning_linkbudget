@@ -137,17 +137,29 @@ basis(ok_on) = "on_tune_ok";
 
 search = find(lb & icm_on > 0);
 ck = curves.tx_type + "|" + curves.rx_type;
+% Each type pair's curve, sorted once (it was filtered and sorted again for
+% every pair: same curves, same search).
+[cu, ~, ci] = unique(ck);
+c_df = cell(numel(cu), 1);
+c_fdr = cell(numel(cu), 1);
+for j = 1:numel(cu)
+    c = sortrows(curves(ci == j & curves.delta_f_mhz >= 1, :), "delta_f_mhz");
+    c_df{j} = c.delta_f_mhz;
+    c_fdr{j} = c.fdr_db;
+end
+[~, q_curve] = ismember(key, cu);
+prog = parfor_progress_rev1(app, "Separation search", numel(search));
 for q = search'
-    c = curves(ck == key(q) & curves.delta_f_mhz >= 1, :);    % grid search; built-ins considered: interp1 and fzero assume a monotone curve
-    if isempty(c)
+    j = q_curve(q);    % grid search; built-ins considered: interp1 and fzero assume a monotone curve
+    if j == 0 || isempty(c_df{j})
         error("retune:linkBudgetConfig", "No FDR curve for %s.", key(q));
     end
-    c = sortrows(c, "delta_f_mhz");
+    c = struct(delta_f_mhz=c_df{j}, fdr_db=c_fdr{j});
     margin = i_n0(q) - c.fdr_db - in_db(q);
     bad = find(margin > 0, 1, "last");
     if isempty(bad)
         k = 1;
-    elseif bad == height(c)
+    elseif bad == numel(c.delta_f_mhz)
         k = [];
     else
         k = bad + 1;
@@ -161,7 +173,9 @@ for q = search'
         fdr_rfs(q) = c.fdr_db(k);
         i_n_rfs(q) = i_n0(q) - c.fdr_db(k);
     end
+    prog.step();
 end
+prog.finish();
 
 if any(basis == "")
     error("retune:linkBudgetCoverage", "%d pairs got no basis.", sum(basis == ""));

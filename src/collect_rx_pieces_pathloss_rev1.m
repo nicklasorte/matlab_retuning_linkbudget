@@ -21,6 +21,7 @@ names = "rx_" + piece_file_key_rev1(pieces.rx_key);
 loss = NaN(height(map), 1);
 el_tx = NaN(height(map), 1);
 el_rx = NaN(height(map), 1);
+prog = parfor_progress_rev1(app, "Collecting path loss", height(pieces));
 for p = 1:height(pieces)
     tx = pieces.tx{p};
     res = pathloss_cache_rev1([], tx, repmat(pieces.rx(p, :), size(tx, 1), 1), sig, cache_dir, ...
@@ -29,7 +30,9 @@ for p = 1:height(pieces)
     loss(in_p) = res.loss_db(map.tx_index(in_p));
     el_tx(in_p) = res.elev_tx_deg(map.tx_index(in_p));
     el_rx(in_p) = res.elev_rx_deg(map.tx_index(in_p));
+    prog.step();
 end
+prog.finish();
 r = table(map.screen_row, map.piece, loss, el_tx, el_rx, ...
     VariableNames=["screen_row", "piece", "pathloss_db", "elev_tx_deg", "elev_rx_deg"]);
 lb_log_rev1(app, sprintf("Collected path loss for %d pairs from %d pieces", height(r), height(pieces)));

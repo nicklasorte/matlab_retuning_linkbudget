@@ -111,12 +111,15 @@ for k = 1:max(g)
     j1 = round((180 - oa(2)) / opts.az_step_deg);
     j2 = round((180 - oa(1)) / opts.az_step_deg);
     v = zeros(size(u, 1), 1);
+    prog = parfor_progress_rev1(app, "Synchronized gain " + gt(k) + " -> " + gr(k), size(u, 1));
     for q = 1:size(u, 1)    % one sweep per unique angle pair; built-ins considered: a 3-D sum is too large for big groups
         a = max(G_tx(:, e_tx == u(q, 1)), G_tx(:, e_tx == u(q, 3)));
         b = max(G_rx(:, e_rx == u(q, 2)), G_rx(:, e_rx == u(q, 4)));
         env = max(window_max(b, j1, j2), window_max(b, -j2, -j1));
         v(q) = max(a + env);
+        prog.step();
     end
+    prog.finish();
     mag_db(rows) = v(back);
     nu = size(u, 1);
     parts{k} = table(repmat(gt(k), nu, 1), repmat(gr(k), nu, 1), u(:, 5), u(:, 6), v, ...
