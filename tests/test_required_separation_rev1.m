@@ -38,6 +38,44 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function evaluatedHasCurrentStateForEveryLinkBudgetPair(testCase)
+            % Baseline at today's frequencies: the I/N at today's GMF separation for every
+            % pair inside the screen, not only the pairs with a row.
+            % Pair 2: I/N without FDR = 90 - 2 + 60 - 270 - 2 + 114.99 =
+            % -9.01 dB, so on tune OK and no row; it still gets today's
+            % offset (|2750 - 2760| = 10 MHz), FDR there, and I/N.
+            [rows, ev] = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);
+            need = ["tx_gmf_freq_mhz", "rx_gmf_freq_mhz", "delta_f_current_mhz", "in_db", "i_n_no_fdr_db", ...
+                "fdr_current_db", "i_n_current_db", "icm_current_db", "current_exceeds"];
+            testCase.verifyTrue(all(ismember(need, string(ev.Properties.VariableNames))));
+            e2 = ev(ev.pair_id == 2, :);
+            testCase.verifyEqual(e2.basis, "on_tune_ok");
+            testCase.verifyFalse(any(rows.pair_id == 2));
+            testCase.verifyEqual(e2.delta_f_current_mhz, 10);
+            testCase.verifyEqual(e2.i_n_no_fdr_db, -9.01, "AbsTol", 1e-9);
+            t = testCase.cfg.tx_mask([testCase.cfg.tx_mask.radar_type] == "ASR-9");
+            r = testCase.cfg.rx_sel([testCase.cfg.rx_sel.radar_type] == "WSR-88D");
+            f10 = fdr_sm337_vec_rev1(t.off_mhz, t.att_db, r.off_mhz, r.att_db, struct(delta_f_mhz=10));
+            testCase.verifyEqual(e2.fdr_current_db, f10, "AbsTol", 1e-12);
+            testCase.verifyEqual(e2.i_n_current_db, -9.01 - f10, "AbsTol", 1e-9);
+            testCase.verifyEqual(e2.icm_current_db, -9.01 - f10 - 0, "AbsTol", 1e-9);    % criterion 0 dB
+            testCase.verifyFalse(e2.current_exceeds);
+            % Pairs with a row: the evaluated values equal the row's.
+            [~, k] = ismember(rows.pair_id, ev.pair_id);
+            rr = rows(rows.category ~= "colocated", :);
+            [~, kk] = ismember(rr.pair_id, ev.pair_id);
+            testCase.verifyEqual(ev.i_n_current_db(kk), rr.i_n_current_db);
+            testCase.verifyEqual(ev.current_exceeds(k), rows.current_exceeds);
+            % Outside the screen (pair 5) and the dropped-pair check
+            % (pair 6): no link budget I/N.
+            testCase.verifyTrue(isnan(ev.i_n_current_db(ev.pair_id == 5)));
+            testCase.verifyTrue(isnan(ev.i_n_current_db(ev.pair_id == 6)));
+            % Colocated (pair 4): no I/N; today's 10 MHz offset against the
+            % 10 MHz pair offset: doesn't exceed.
+            testCase.verifyTrue(isnan(ev.i_n_current_db(ev.pair_id == 4)));
+            testCase.verifyFalse(ev.current_exceeds(ev.pair_id == 4));
+        end
+
         function curveRowOrderDoesNotMatter(testCase)
             % Red team RT-01 (December 15, 2026): the FDR curve is sorted by
             % separation once per type pair; with the rows shuffled, every
