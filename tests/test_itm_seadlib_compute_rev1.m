@@ -83,6 +83,19 @@ classdef test_itm_seadlib_compute_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(L, [101; 102; 103]);
         end
 
+        function progressPerPath(testCase)
+            % One progress count after each path the DLL computes.
+            n = 0;
+            function tick(k)
+                n = n + k;
+            end
+            tx = [40 -105 10; 41 -105 10; 42 -105 10];
+            rx = [40.2 -105 30; 41.2 -105 30; 42.2 -105 30];
+            itm_seadlib_compute_rev1(tx, rx, test_stage_sig(), call_fn=@(varargin) deal(120, 0), ...
+                n0_fn=@(lat, lon) 301, progress=@tick);
+            testCase.verifyEqual(n, 3);
+        end
+
         function realDllNeedsWindows(testCase)
             % Without call_fn the DLL is loaded, which only works on Windows.
             testCase.assumeFalse(ispc, "On Windows this would load SEADLib.dll.");
