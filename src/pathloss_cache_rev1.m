@@ -18,7 +18,10 @@ function [result, info] = pathloss_cache_rev1(app, tx, rx, sig, cache_dir, opts)
 %   so any change to a setting starts a new cache and never mixes results.
 %
 %   result  table, one row per input row: loss_db, elev_tx_deg, elev_rx_deg
-%           (takeoff angles), mode_code, from_cache
+%           (takeoff angles), mode_code, from_cache. loss_db has one
+%           column per value of sig.reliability (ITM takes the array and
+%           reads each terrain profile once); one column for a scalar
+%           reliability or a sig without one.
 %   info    n_rows, n_unique, n_cached, n_computed, cache_file
 %
 %   Name-value options:
@@ -68,6 +71,10 @@ if ~isfolder(cache_dir)
 end
 
 sig_json = string(jsonencode(sig));
+n_rel = 1;    % loss columns: one per reliability
+if isfield(sig, "reliability")
+    n_rel = numel(sig.reliability);
+end
 if opts.cache_name == ""
     cache_file = fullfile(cache_dir, "pathloss_" + extractBefore(sha256_hex(sig_json), 13) + ".mat");
 else
@@ -83,7 +90,7 @@ end
 keys = fast_compose_rev1("%.10g,%.10g,%.6g>%.10g,%.10g,%.6g", [tx, rx]);   % same text as compose, faster
 [ukeys, first, row_to_u] = unique(keys, "stable");
 
-cache = load_cache(cache_file, sig_json);
+cache = load_cache(cache_file, sig_json, n_rel);
 have = ismember(ukeys, cache.key);
 todo = find(~have);
 n_cached = sum(have);
@@ -120,7 +127,7 @@ if opts.parallel && ~isempty(chunks)
     end
     for c = 1:numel(chunks)
         [ci, L, E, M] = fetchNext(futures);
-        cache = add_rows(cache, ukeys(chunks{ci}), L, E, M);
+        cache = add_rows(cache, ukeys(chunks{ci}), loss_columns(L, numel(chunks{ci}), n_rel), E, M);
         save_cache(cache_file, cache);
         progress(numel(chunks{ci}));
         lb_log_rev1(app, sprintf("Path loss: chunk %d of %d done", c, numel(chunks)));
@@ -129,7 +136,7 @@ else
     for c = 1:numel(chunks)
         i = first(chunks{c});
         [L, E, M] = call(tx(i, :), rx(i, :));
-        cache = add_rows(cache, ukeys(chunks{c}), L, E, M);
+        cache = add_rows(cache, ukeys(chunks{c}), loss_columns(L, numel(chunks{c}), n_rel), E, M);
         save_cache(cache_file, cache);
         if ~per_path
             progress(numel(chunks{c}));
@@ -143,7 +150,7 @@ if ~all(ok)
     error("retune:pathlossMissing", "%d paths missing from the cache after computing.", sum(~ok));
 end
 loc = loc(row_to_u);
-result = table(cache.loss_db(loc), cache.elev_deg(loc, 1), cache.elev_deg(loc, 2), cache.mode_code(loc), ...
+result = table(cache.loss_db(loc, :), cache.elev_deg(loc, 1), cache.elev_deg(loc, 2), cache.mode_code(loc), ...
     have(row_to_u), VariableNames=["loss_db", "elev_tx_deg", "elev_rx_deg", "mode_code", "from_cache"]);
 info = struct(n_rows=size(tx, 1), n_unique=numel(ukeys), n_cached=n_cached, n_computed=numel(todo), ...
     cache_file=cache_file);
@@ -155,12 +162,23 @@ function [loss_db, elev_deg, mode_code] = itm_from_sig(tx, rx, sig)
     confidence=sig.confidence, spacing_m=sig.spacing_m, climate=sig.climate, epsilon=sig.epsilon, ...
     sigma=sig.sigma, mdvar=sig.mdvar, polarization=sig.polarization, terrain_source=sig.terrain_source, ...
     download=sig.download, validity="off");
-loss_db = loss_db(:);
+loss_db = reshape(loss_db, size(tx, 1), []);    % N-by-K, one column per reliability
 mode_code = double(mode_code(:));
 end
 
-function cache = load_cache(file, sig_json)
-cache = struct(key=strings(0, 1), loss_db=zeros(0, 1), elev_deg=zeros(0, 2), mode_code=zeros(0, 1), sig_json=sig_json);
+function L = loss_columns(L, n, k)
+% One row per path and one column per reliability; anything else would
+% mix settings in the cache, so it stops.
+if k == 1 && numel(L) == n
+    L = L(:);
+elseif ~isequal(size(L), [n k])
+    error("retune:pathlossInput", "The loss function returned %d-by-%d loss for %d paths and %d reliabilities.", ...
+        size(L, 1), size(L, 2), n, k);
+end
+end
+
+function cache = load_cache(file, sig_json, n_rel)
+cache = struct(key=strings(0, 1), loss_db=zeros(0, n_rel), elev_deg=zeros(0, 2), mode_code=zeros(0, 1), sig_json=sig_json);
 if isfile(file)
     s = load(file, "cache");
     if s.cache.sig_json ~= sig_json
@@ -172,7 +190,7 @@ end
 
 function cache = add_rows(cache, k, L, E, M)
 cache.key = [cache.key; k(:)];
-cache.loss_db = [cache.loss_db; L(:)];
+cache.loss_db = [cache.loss_db; L];    % one column per reliability (loss_columns checked)
 cache.elev_deg = [cache.elev_deg; reshape(E, [], 2)];
 cache.mode_code = [cache.mode_code; M(:)];
 end
