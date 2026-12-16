@@ -14,10 +14,12 @@ function [sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude_serial
 %   row's radar_type. Records whose SER contains NG or CAN, and records in
 %   exclude_serials, are dropped first.
 %
-%   outside counts the named records left out by the service and agency
-%   filter (not NG or CAN, not excluded, with a system name): columns
-%   system_name, agency, service, n_records. It keeps scope decisions
-%   visible (red team RT-07).
+%   outside counts the named records left out (not NG or CAN, not
+%   excluded, with a system name): columns system_name, agency, service,
+%   n_records, reason. reason is "outside service and agency filter" (red
+%   team RT-07) or "in scope, other system" for a record whose service and
+%   agency match a map row but whose system matches none (red team RT-03,
+%   December 16, 2026). It keeps scope decisions visible.
 %
 %   Errors:
 %     retune:exclusionUnmatched an exclusion serial matches no GMF record
@@ -79,16 +81,12 @@ end
 
 rows = n_hit == 1;
 
-% Named records outside the service and agency filter (RT-07).
+% Named records left out: outside the service and agency filter (RT-07),
+% and in scope but another system (RT-03).
 out_rows = keep & ~any(in_scope, 2) & gmf.SystemName ~= "";
-if any(out_rows)
-    outside = groupcounts(table(gmf.SystemName(out_rows), gmf.AgencyShort(out_rows), gmf.Service(out_rows), ...
-        VariableNames=["system_name", "agency", "service"]), ["system_name", "agency", "service"]);
-    outside = renamevars(outside(:, 1:4), "GroupCount", "n_records");
-else
-    outside = table(strings(0, 1), strings(0, 1), strings(0, 1), zeros(0, 1), ...
-        VariableNames=["system_name", "agency", "service", "n_records"]);
-end
+other_rows = any(in_scope, 2) & ~rows;
+outside = [count_rows(gmf, out_rows, "outside service and agency filter"); ...
+    count_rows(gmf, other_rows, "in scope, other system")];
 [~, map_idx] = max(hit(rows, :), [], 2);
 sel = gmf(rows, :);
 sel.RadarType = string(equip_map.radar_type(map_idx));
@@ -97,5 +95,19 @@ sel.Family = string(equip_map.family(map_idx));
 lb_log_rev1(app, sprintf("Selected %d of %d GMF records (%d excluded by serial; " + ...
     "%d in scope but another system; %d named records outside the service and agency filter)", ...
     height(sel), height(gmf), sum(ismember(ser, exclude_serials)), ...
-    sum(any(in_scope, 2) & ~rows), sum(out_rows)));
+    sum(other_rows), sum(out_rows)));
+end
+
+function t = count_rows(gmf, r, reason)
+% Records in r counted by system name, agency, and service, with a reason.
+% Built-ins: groupcounts.
+if any(r)
+    t = groupcounts(table(gmf.SystemName(r), gmf.AgencyShort(r), gmf.Service(r), ...
+        VariableNames=["system_name", "agency", "service"]), ["system_name", "agency", "service"]);
+    t = renamevars(t(:, 1:4), "GroupCount", "n_records");
+else
+    t = table(strings(0, 1), strings(0, 1), strings(0, 1), zeros(0, 1), ...
+        VariableNames=["system_name", "agency", "service", "n_records"]);
+end
+t.reason = repmat(string(reason), height(t), 1);
 end

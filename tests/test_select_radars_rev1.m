@@ -101,5 +101,24 @@ classdef test_select_radars_rev1 < matlab.unittest.TestCase
             testCase.verifyError(@() select_radars_rev1([], make_synthetic_gmf_rev1(), ...
                 testCase.equip_map), "retune:gmfColumns");
         end
+
+        function outsideListsInScopeOtherSystems(testCase)
+            % Red team RT-03 (mil-ATC review, 2026-12-16): a record in
+            % scope (service and agency match) whose system isn't in the
+            % map is listed in outside with its reason, not only counted
+            % in the log. FAA 000001 renamed ASR-7. By hand: one row
+            % ASR-7, n_records 1, reason "in scope, other system"; the
+            % Air Force WSR-88D (outside the Commerce filter) keeps reason
+            % "outside service and agency filter".
+            g = testCase.gmf;
+            g.SystemName(g.SER == "FAA 000001") = "ASR-7";
+            [~, outside] = select_radars_rev1([], g, testCase.equip_map);
+            r = outside(outside.system_name == "ASR-7", :);
+            testCase.verifyEqual(height(r), 1);
+            testCase.verifyEqual(r.n_records, 1);
+            testCase.verifyEqual(r.reason, "in scope, other system");
+            a = outside(outside.agency == g.AgencyShort(g.SER == "AF  000010"), :);
+            testCase.verifyEqual(a.reason, "outside service and agency filter");
+        end
     end
 end
