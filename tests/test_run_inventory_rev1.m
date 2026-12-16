@@ -177,5 +177,37 @@ classdef test_run_inventory_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(height(radars), 8);
             testCase.verifyTrue(all(radars.not_simultaneous_group == ""));
         end
+
+        function nearAgencyPairStops(testCase)
+            % Red team RT-07 (mil-ATC review, 2026-12-16): with
+            % near_agency_km set, two records of one family from different
+            % agencies closer than that stop step 1. A map that also takes
+            % the Air Force WSR-88D (AIRBASE, 31 N 98 W) next to the
+            % Commerce WSR-88D (WXTOWN, 35 N 97 W), about 450 km apart.
+            % By hand: 1000 km stops; 100 km and the default (0, off) don't.
+            m = readtable(testCase.map_csv, TextType="string", Delimiter=",");
+            m.agency_short(m.radar_type == "WSR-88D") = "Commerce;Air Force";
+            map2 = fullfile(testCase.tmp, "map_af.csv");
+            writetable(m, map2);
+            out = fullfile(testCase.tmp, "out_n");
+            run_inventory_rev1([], testCase.xlsx, map2, out, run_id="n0");
+            run_inventory_rev1([], testCase.xlsx, map2, out, run_id="n1", near_agency_km=100);
+            testCase.verifyError(@() run_inventory_rev1([], testCase.xlsx, map2, out, run_id="n2", near_agency_km=1000), ...
+                "retune:nearAgencyPair");
+        end
+
+        function nearAgencyPairsByHand(testCase)
+            % Records 1 (ATC, FAA, 0 N 0 E), 2 (ATC, Air Force, 0 N
+            % 0.005 E, about 0.557 km east), 3 (NEXRAD, Commerce, 0 N
+            % 0.001 E), 4 (ATC, FAA, 0 N 0.002 E). By hand, within 1 km:
+            % only pair (1, 2) and pair (2, 4) (same family, different
+            % agency); 3 is another family; 1 and 4 share an agency.
+            r = table(["s1"; "s2"; "s3"; "s4"], ["FAA"; "Air Force"; "Commerce"; "FAA"], ["ATC"; "ATC"; "NEXRAD"; "ATC"], ...
+                [0; 0; 0; 0], [0; 0.005; 0.001; 0.002], VariableNames=["gmf_serial", "agency", "family", "lat_deg", "lon_deg"]);
+            p = near_agency_pairs_rev1([], r, 1);
+            testCase.verifyEqual(sortrows([p.serial_a p.serial_b]), ["s1" "s2"; "s2" "s4"]);
+            testCase.verifyEqual(p.distance_km(p.serial_a == "s1"), 0.5566, AbsTol=0.001);
+            testCase.verifyEqual(height(near_agency_pairs_rev1([], r, 0.3)), 0);
+        end
     end
 end
