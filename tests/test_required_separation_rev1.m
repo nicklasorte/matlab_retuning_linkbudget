@@ -223,7 +223,7 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
         function capSkipsColocatedRowsWithAnOffsetRule(testCase)
             % Run setting cap_skips_pair_rules = "fixed;minimum": a colocated
             % row whose type's pair_offset_rule is one of them keeps its pair
-            % offset (a replacement radar uses its own offset). Row 4
+            % offset. Row 4
             % (colocated ASR-9, offset 10 MHz, today 5 MHz): rule "minimum"
             % -> 10 MHz, not capped. Row 1 (not colocated): still capped to
             % today's 2 MHz.
