@@ -76,6 +76,26 @@ classdef test_run_inventory_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(nnz(got.height_override), 1);
         end
 
+        function heightBoundOption(testCase)
+            % max_ant_height_m stops the run when a record is above it
+            % after overrides; Inf (default) never stops.
+            out = fullfile(testCase.tmp, "out_b");
+            base = run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="b0");
+            top = max(base.ant_height_m);
+            run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="b1", max_ant_height_m=top);
+            testCase.verifyError(@() run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="b2", ...
+                max_ant_height_m=top - 0.5), "retune:antennaHeight");
+        end
+
+        function halfMhzOptionKeepsCleanData(testCase)
+            % The synthetic GMF has no half-MHz pairs: the option changes
+            % nothing.
+            out = fullfile(testCase.tmp, "out_m");
+            a = run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="m0");
+            b = run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="m1", merge_half_mhz_pairs=true);
+            testCase.verifyEqual(b, a);
+        end
+
         function readerMissingColumnErrors(testCase)
             gmf = make_synthetic_gmf_rev1();
             gmf.XEQ = [];

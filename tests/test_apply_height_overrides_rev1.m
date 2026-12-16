@@ -70,6 +70,16 @@ classdef test_apply_height_overrides_rev1 < matlab.unittest.TestCase
             end
         end
 
+        function overrideAboveTheBoundFails(testCase)
+            % Nick, December 16, 2026: 100 m is the upper bound. 100 m
+            % passes; 101 m fails.
+            csv = testCase.write_csv(["AA  000002", "100", "r", "s"]);
+            out = apply_height_overrides_rev1([], testCase.radars, csv, max_height_m=100);
+            testCase.verifyEqual(out.ant_height_m(2), 100);
+            csv = testCase.write_csv(["AA  000002", "101", "r", "s"]);
+            testCase.verifyError(@() apply_height_overrides_rev1([], testCase.radars, csv, max_height_m=100), "retune:heightOverride");
+        end
+
         function missingColumnFails(testCase)
             f = fullfile(testCase.folder, "bad.csv");
             writelines(["gmf_serial,reason,source"; "AA  000002,r,s"], f);
