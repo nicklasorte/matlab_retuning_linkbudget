@@ -39,7 +39,9 @@ function [rows, evaluated] = required_separation_rev1(app, p, cfg, curves, otr)
 %              i_n_current_db, icm_current_db, current_exceeds (for
 %              colocated and cosited pairs: today's offset below the rule),
 %              delta_f_calculated_mhz (the link budget result),
-%              capped_at_gmf (true when run setting cap_at_gmf_separation
+%              capped_at_gmf (optional run setting cap_skips_pair_rules
+%              exempts colocated rows whose type's pair_offset_rule it
+%              lists; true when run setting cap_at_gmf_separation
 %              replaced it with today's smaller GMF separation; then
 %              delta_f_required_mhz is today's separation),
 %              current_meets_calculated (today's GMF separation at or above
@@ -247,9 +249,20 @@ shortfall(unsolv) = NaN;
 % Run setting cap_at_gmf_separation (Nick, December 13, 2026): when today's
 % GMF separation is smaller than the calculated one (or the pair can't be
 % solved by separation), today's GMF separation is the requirement.
+% Optional run setting cap_skips_pair_rules (rules separated by ";"): a
+% colocated row whose transmitter type's pair_offset_rule is listed keeps
+% its pair offset instead of today's GMF separation.
 capped = false(n, 1);
 if isfield(cfg.settings, "cap_at_gmf_separation") && setting_true(cfg.settings.cap_at_gmf_separation)
     capped = (calc > 0 | unsolv) & (unsolv | df_cur < calc) & isfinite(df_cur);
+    if isfield(cfg.settings, "cap_skips_pair_rules") && strlength(string(cfg.settings.cap_skips_pair_rules)) > 0
+        skip_rules = strtrim(split(string(cfg.settings.cap_skips_pair_rules), ";"));
+        if ~ismember("pair_offset_rule", string(sys.Properties.VariableNames))
+            error("retune:linkBudgetConfig", "cap_skips_pair_rules needs a pair_offset_rule for each radar type.");
+        end
+        keep_offset = p.category == "colocated" & ismember(string(sys.pair_offset_rule(it)), skip_rules);
+        capped = capped & ~keep_offset;
+    end
     req(capped) = df_cur(capped);
 end
 
