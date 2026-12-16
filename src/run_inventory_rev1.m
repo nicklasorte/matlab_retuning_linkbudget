@@ -30,6 +30,15 @@ function [radars, sites, out_csv] = run_inventory_rev1(app, xlsx_file, equip_map
 %                    source columns: GMF antenna heights to replace
 %                    (apply_height_overrides_rev1); "" (default) uses the
 %                    GMF heights
+%     max_ant_height_m  upper bound on antenna height after overrides; a
+%                    record above it stops the run with
+%                    retune:antennaHeight (add it to the override list).
+%                    Inf (default): no bound
+%     merge_half_mhz_pairs  true: records filed at f-0.5 and f+0.5 MHz at
+%                    one site count as one channel at f, before the site
+%                    rules (merge_half_mhz_pairs_rev1); the partners
+%                    dropped go to clean_gmf_half_mhz_<run_id>.csv;
+%                    false (default)
 %     allow_conflicts  false (default) stops with retune:siteConflicts after
 %                    writing clean_gmf_conflicts_<run_id>.csv when a
 %                    location has more than one site; true writes the
@@ -54,6 +63,8 @@ arguments
     opts.allow_conflicts (1,1) logical = false
     opts.allowed_root (1,1) string = ""
     opts.height_override_csv (1,1) string = ""
+    opts.max_ant_height_m (1,1) double = Inf
+    opts.merge_half_mhz_pairs (1,1) logical = false
 end
 
 if strlength(opts.allowed_root) > 0
@@ -95,7 +106,16 @@ gmf = name_systems_rev1(app, gmf, system_names);
 [sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude);
 radars = build_radar_table_rev1(app, sel);
 if strlength(opts.height_override_csv) > 0
-    radars = apply_height_overrides_rev1(app, radars, opts.height_override_csv);
+    radars = apply_height_overrides_rev1(app, radars, opts.height_override_csv, max_height_m=opts.max_ant_height_m);
+end
+tall = radars.ant_height_m > opts.max_ant_height_m;
+if any(tall)
+    error("retune:antennaHeight", "%d records have an antenna height above %g m; list them in the height override CSV: %s.", ...
+        nnz(tall), opts.max_ant_height_m, strjoin(compose("%s %g m", strtrim(radars.gmf_serial(tall)), radars.ant_height_m(tall)), "; "));
+end
+dropped_half = radars([], :);
+if opts.merge_half_mhz_pairs
+    [radars, dropped_half] = merge_half_mhz_pairs_rev1(app, radars);
 end
 shared = strings(0, 1);
 together = strings(0, 1);
@@ -122,6 +142,9 @@ end
 writetable(outside, fullfile(out_folder, "clean_gmf_outside_scope_" + opts.run_id + ".csv"));
 if height(dropped) > 0
     writetable(dropped, fullfile(out_folder, "clean_gmf_dropped_" + opts.run_id + ".csv"));
+end
+if height(dropped_half) > 0
+    writetable(dropped_half, fullfile(out_folder, "clean_gmf_half_mhz_" + opts.run_id + ".csv"));
 end
 if height(conflicts) > 0
     conflict_csv = fullfile(out_folder, "clean_gmf_conflicts_" + opts.run_id + ".csv");
