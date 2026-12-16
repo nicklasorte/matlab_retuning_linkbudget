@@ -220,6 +220,30 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(ev.delta_f_calculated_mhz(ev.pair_id == 1), 6);
         end
 
+        function capSkipsColocatedRowsWithAnOffsetRule(testCase)
+            % Run setting cap_skips_pair_rules = "fixed;minimum": a colocated
+            % row whose type's pair_offset_rule is one of them keeps its pair
+            % offset (a replacement radar uses its own offset). Row 4
+            % (colocated ASR-9, offset 10 MHz, today 5 MHz): rule "minimum"
+            % -> 10 MHz, not capped. Row 1 (not colocated): still capped to
+            % today's 2 MHz.
+            cfg = testCase.cfg;
+            cfg.settings.cap_at_gmf_separation = true;
+            cfg.settings.cap_skips_pair_rules = "fixed;minimum";
+            cfg.systems.pair_offset_rule(cfg.systems.radar_type == "ASR-9") = "minimum";
+            q = testCase.p;
+            q.rx_gmf_freq_mhz([1 4]) = [2752; 2755];
+            rows = required_separation_rev1([], q, cfg, testCase.curves, testCase.otr);
+            r4 = rows(rows.pair_id == 4, :);
+            testCase.verifyEqual(r4.delta_f_required_mhz, 10);
+            testCase.verifyFalse(r4.capped_at_gmf);
+            testCase.verifyEqual(rows.delta_f_required_mhz(rows.pair_id == 1), 2);
+            % A type whose rule isn't listed is still capped: rule "TODO" -> 5 MHz.
+            cfg.systems.pair_offset_rule(cfg.systems.radar_type == "ASR-9") = "TODO";
+            rows = required_separation_rev1([], q, cfg, testCase.curves, testCase.otr);
+            testCase.verifyEqual(rows.delta_f_required_mhz(rows.pair_id == 4), 5);
+        end
+
         function capSettingAsCsvText(testCase)
             % The CSV loader gives text: "true" caps, "false" doesn't.
             cfg = testCase.cfg;
