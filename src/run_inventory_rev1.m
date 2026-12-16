@@ -26,6 +26,10 @@ function [radars, sites, out_csv] = run_inventory_rev1(app, xlsx_file, equip_map
 %     allowed_root   folder the outputs must be under (for example the
 %                    analysis repo's data/ folder); "" skips the check
 %                    (red team RT-08)
+%     height_override_csv  CSV with gmf_serial, ant_height_m, reason and
+%                    source columns: GMF antenna heights to replace
+%                    (apply_height_overrides_rev1); "" (default) uses the
+%                    GMF heights
 %     allow_conflicts  false (default) stops with retune:siteConflicts after
 %                    writing clean_gmf_conflicts_<run_id>.csv when a
 %                    location has more than one site; true writes the
@@ -49,6 +53,7 @@ arguments
     opts.shared_locations_csv (1,1) string = ""
     opts.allow_conflicts (1,1) logical = false
     opts.allowed_root (1,1) string = ""
+    opts.height_override_csv (1,1) string = ""
 end
 
 if strlength(opts.allowed_root) > 0
@@ -89,6 +94,9 @@ gmf = clean_gmf_rev1(app, gmf);
 gmf = name_systems_rev1(app, gmf, system_names);
 [sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude);
 radars = build_radar_table_rev1(app, sel);
+if strlength(opts.height_override_csv) > 0
+    radars = apply_height_overrides_rev1(app, radars, opts.height_override_csv);
+end
 shared = strings(0, 1);
 together = strings(0, 1);
 if strlength(opts.shared_locations_csv) > 0
