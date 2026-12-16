@@ -57,6 +57,25 @@ classdef test_run_inventory_rev1 < matlab.unittest.TestCase
             testCase.verifyFalse(any(contains(lower(radars.Properties.VariableNames), "gain")));
         end
 
+        function heightOverrideOption(testCase)
+            % Without the option the table has no override columns; with it,
+            % the listed record takes the listed height and the others keep
+            % the GMF height.
+            out = fullfile(testCase.tmp, "out_h");
+            base = run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="h0");
+            testCase.verifyFalse(ismember("height_override", base.Properties.VariableNames));
+            s1 = base.gmf_serial(1);
+            f = fullfile(testCase.tmp, "height_overrides.csv");
+            writelines(["gmf_serial,ant_height_m,reason,source"; s1 + ",99,made-up reason,made-up source"], f);
+            got = run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="h1", height_override_csv=f);
+            k = got.gmf_serial == s1;
+            % Expected by hand: 99 m on the listed record, base heights on the rest.
+            testCase.verifyEqual(got.ant_height_m(k), 99);
+            testCase.verifyEqual(got.gmf_ant_height_m(k), base.ant_height_m(base.gmf_serial == s1));
+            testCase.verifyEqual(got.ant_height_m(~k), base.ant_height_m(base.gmf_serial ~= s1));
+            testCase.verifyEqual(nnz(got.height_override), 1);
+        end
+
         function readerMissingColumnErrors(testCase)
             gmf = make_synthetic_gmf_rev1();
             gmf.XEQ = [];
