@@ -71,6 +71,44 @@ classdef test_pathloss_cache_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(numel(dir(fullfile(testCase.folder, "pathloss_*.mat"))), 2);
         end
 
+        function reliabilityArrayKeepsAColumnEach(testCase)
+            % sig.reliability = [10 50]: the loss function returns one
+            % column per reliability, and the cache keeps both. Path
+            % 38/20 m -> 39/30 m: 100 + 20 + 60 = 180, plus 10 and 50:
+            % [190 230]. Reverse path: 170 + [10 50] = [180 220]. A second
+            % call reads both columns back from the cache.
+            s = testCase.sig; s.reliability = [10 50];
+            fn = @(t, r) fake_loss_rel_rev1(t, r, s.reliability);
+            tx = [38 -77 20; 39 -77 30]; rx = [39 -77 30; 38 -77 20];
+            r = pathloss_cache_rev1([], tx, rx, s, testCase.folder, compute_fn=fn);
+            testCase.verifyEqual(r.loss_db, [190 230; 180 220]);
+            [r2, info] = pathloss_cache_rev1([], tx, rx, s, testCase.folder, compute_fn=fn);
+            testCase.verifyEqual(info.n_computed, 0);
+            testCase.verifyEqual(r2.loss_db, [190 230; 180 220]);
+        end
+
+        function arrayColumnMatchesScalarRun(testCase)
+            % Column 2 of a [10 50] run equals a scalar run at 50: 230 for
+            % the path above (separate caches, since the settings differ).
+            s = testCase.sig; s.reliability = [10 50];
+            ra = pathloss_cache_rev1([], [38 -77 20], [39 -77 30], s, testCase.folder, ...
+                compute_fn=@(t, r) fake_loss_rel_rev1(t, r, s.reliability));
+            s1 = testCase.sig; s1.reliability = 50;
+            r1 = pathloss_cache_rev1([], [38 -77 20], [39 -77 30], s1, testCase.folder, ...
+                compute_fn=@(t, r) fake_loss_rel_rev1(t, r, s1.reliability));
+            testCase.verifyEqual(ra.loss_db(:, 2), r1.loss_db);
+            testCase.verifyEqual(r1.loss_db, 230);
+        end
+
+        function wrongColumnCountStops(testCase)
+            % A loss function that returns 1 column when sig asks for 2
+            % reliabilities stops (retune:pathlossInput), so a mixed cache
+            % can't be written.
+            s = testCase.sig; s.reliability = [10 50];
+            testCase.verifyError(@() pathloss_cache_rev1([], [38 -77 20], [39 -77 30], s, testCase.folder, ...
+                compute_fn=@fake_loss_rev1), "retune:pathlossInput");
+        end
+
         function heightChangeIsANewPath(testCase)
             pathloss_cache_rev1([], [38 -77 20], [39 -77 30], testCase.sig, testCase.folder, compute_fn=@fake_loss_rev1);
             [r, info] = pathloss_cache_rev1([], [38 -77 25], [39 -77 30], testCase.sig, testCase.folder, compute_fn=@fake_loss_rev1);

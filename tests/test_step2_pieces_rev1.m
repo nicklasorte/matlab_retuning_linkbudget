@@ -139,6 +139,19 @@ classdef test_step2_pieces_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(height(dir(fullfile(testCase.folder, "**", "rx_*.mat"))), 3);
         end
 
+        function collectKeepsAColumnPerReliability(testCase)
+            % sig.reliability = [10 50] gives two path loss columns per
+            % pair: rows 5-7 of runComputesOnceAndCollects plus 10 and 50.
+            cfg.settings = struct(fspl_below_km=1);
+            s = classify_pairs_rev1([], testCase.screen, testCase.radars, cfg);
+            [pieces, map] = build_rx_pieces_rev1([], s, testCase.radars, states=["CA", "NV"], dropped_margin_db=50);
+            sig = struct(f_mhz=2700, reliability=[10 50], tag="test");
+            run_rx_pieces_rev1([], pieces, sig, testCase.folder, compute_fn=@(t, r) fake_loss_rel_rev1(t, r, sig.reliability));
+            r = collect_rx_pieces_pathloss_rev1([], pieces, map, sig, testCase.folder);
+            [~, o] = sort(r.screen_row);
+            testCase.verifyEqual(r.pathloss_db(o, :), [150 155 175]' + [10 50]);
+        end
+
         function collectStopsWhenAPieceIsMissing(testCase)
             cfg.settings = struct(fspl_below_km=1);
             s = classify_pairs_rev1([], testCase.screen, testCase.radars, cfg);
