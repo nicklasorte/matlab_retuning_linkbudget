@@ -107,7 +107,7 @@ if strlength(opts.exclusion_csv) > 0
     exclude = ex.gmf_serial;
 end
 
-gmf = read_gmf_excel_rev1(app, xlsx_file);
+gmf = read_gmf_excel_rev1(app, xlsx_file, extra_text=["AGN", "NOT"]);   % blanking notes
 gmf = clean_gmf_rev1(app, gmf);
 gmf = name_systems_rev1(app, gmf, system_names);
 [sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude);
