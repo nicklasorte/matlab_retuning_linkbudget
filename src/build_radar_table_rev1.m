@@ -25,6 +25,13 @@ function radars = build_radar_table_rev1(app, sel)
 %     num_ant_heights  distinct heights in the GMF XAH field
 %     dup_location     more than one site shares location_key (two ASRs at
 %                      one airport, or two NEXRAD sites under one name)
+%     blank_note, blank_kind, blank_condition, blank_sectors_deg,
+%     blank_half_width_deg, blank_toward_lat_deg, blank_toward_lon_deg,
+%     blank_target     blanking notes in the record's SUP (and AGN, NOT when
+%                      read) parsed by gmf_blanking_notes_rev1; a record with
+%                      no note gets the note of another record of its site
+%                      (one radar)
+%     blank_source_serial  the record the note came from ("" for none)
 %
 %   Errors with retune:radarTable when a record lacks a location, a
 %   frequency, or an antenna height, and with retune:duplicateSerial when a
@@ -61,6 +68,12 @@ radars = table( ...
     VariableNames=["gmf_serial", "agency", "city", "state", "radar_type", "family", ...
     "equip_name", "lat_deg", "lon_deg", "ant_height_m", "gmf_freq_mhz", "is_standby", "gmf_row"]);
 radars.location_key = radars.family + "|" + radars.state + "|" + normalize_city(radars.city);
+bl = gmf_blanking_notes_rev1(app, sel);
+bcols = ["blank_note", "blank_kind", "blank_condition", "blank_sectors_deg", "blank_half_width_deg", ...
+    "blank_toward_lat_deg", "blank_toward_lon_deg", "blank_target"];
+radars = [radars, bl(:, bcols)];
+radars.blank_source_serial = strings(n, 1);
+radars.blank_source_serial(radars.blank_kind ~= "") = radars.gmf_serial(radars.blank_kind ~= "");
 
 if n == 0
     radars.site_id = zeros(0, 1);
@@ -84,6 +97,14 @@ radars.num_ant_heights = sel.NumAntHeights;
 loc = findgroups(radars.location_key);
 sites_per_loc = accumarray(loc, site_id, [], @(s) numel(unique(s)));
 radars.dup_location = sites_per_loc(loc) > 1;
+
+% A blanking note binds the radar: records of a site with no note get the
+% note of the first record of the site that has one.
+for k = find(radars.blank_kind ~= "")'
+    to = radars.site_id == radars.site_id(k) & radars.blank_kind == "";
+    radars(to, bcols) = repmat(radars(k, bcols), nnz(to), 1);
+    radars.blank_source_serial(to) = radars.gmf_serial(k);
+end
 
 radars = sortrows(radars, ["family", "radar_type", "site_id", "gmf_freq_mhz"]);
 

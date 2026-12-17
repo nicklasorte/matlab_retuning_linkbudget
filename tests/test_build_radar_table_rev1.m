@@ -30,6 +30,21 @@ classdef test_build_radar_table_rev1 < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function blankingNotesJoinTheTable(testCase)
+            % Made-up SUP note on FAA 000002; FAA 000001 is the same site
+            % (one radar), so it gets the note with blank_source_serial
+            % FAA 000002. By hand: sectors "100-110", required.
+            s = testCase.sel;
+            s.SUP(strtrim(s.SER) == "FAA 000002") = "SECTOR BLANKING FROM 100 TO 110 DEGREES";
+            radars = build_radar_table_rev1([], s);
+            r = radars(ismember(radars.gmf_serial, ["FAA 000001", "FAA 000002"]), :);
+            testCase.verifyEqual(r.blank_sectors_deg, ["100-110"; "100-110"]);
+            testCase.verifyEqual(r.blank_kind, ["sectors"; "sectors"]);
+            testCase.verifyEqual(r.blank_source_serial, ["FAA 000002"; "FAA 000002"]);
+            other = radars(~ismember(radars.gmf_serial, ["FAA 000001", "FAA 000002"]), :);
+            testCase.verifyTrue(all(other.blank_kind == "" & other.blank_source_serial == ""));
+        end
+
         function oneRowPerRecord(testCase)
             radars = build_radar_table_rev1([], testCase.sel);
             testCase.verifyEqual(height(radars), 8);
