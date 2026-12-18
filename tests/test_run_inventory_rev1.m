@@ -76,6 +76,31 @@ classdef test_run_inventory_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(nnz(got.height_override), 1);
         end
 
+        function missingHeightTakenFromOverride(testCase)
+            % A record with no GMF antenna height (XAH "N/A") stops step 1
+            % unless the override list gives it a height (Nick, December
+            % 17, 2026: tactical ATC records filed without a height).
+            out = fullfile(testCase.tmp, "out_mh");
+            base = run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="mh0");
+            s1 = base.gmf_serial(1);
+            gmf = readtable(testCase.xlsx, TextType="string");
+            gmf.XAH = string(gmf.XAH);
+            gmf.XAH(strtrim(gmf.SER) == strtrim(s1)) = "N/A";
+            x2 = fullfile(testCase.tmp, "no_height.xlsx");
+            writetable(gmf, x2);
+            testCase.verifyError(@() run_inventory_rev1([], x2, testCase.map_csv, out, run_id="mh1"), "retune:radarTable");
+            f = fullfile(testCase.tmp, "height_overrides_mh.csv");
+            writelines(["gmf_serial,ant_height_m,reason,source"; s1 + ",7,made-up reason,made-up source"], f);
+            got = run_inventory_rev1([], x2, testCase.map_csv, out, run_id="mh2", height_override_csv=f);
+            k = got.gmf_serial == s1;
+            % Expected by hand: 7 m from the list; the GMF height stays NaN;
+            % the other records keep their base heights.
+            testCase.verifyEqual(got.ant_height_m(k), 7);
+            testCase.verifyTrue(isnan(got.gmf_ant_height_m(k)));
+            testCase.verifyTrue(got.height_override(k));
+            testCase.verifyEqual(got.ant_height_m(~k), base.ant_height_m(base.gmf_serial ~= s1));
+        end
+
         function heightBoundOption(testCase)
             % max_ant_height_m stops the run when a record is above it
             % after overrides; Inf (default) never stops.

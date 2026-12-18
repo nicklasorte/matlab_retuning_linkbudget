@@ -1,4 +1,4 @@
-function radars = build_radar_table_rev1(app, sel)
+function radars = build_radar_table_rev1(app, sel, opts)
 %build_radar_table_rev1  Build the link budget radar table, one row per GMF record.
 %
 %   radars = build_radar_table_rev1(app, sel) takes the table from
@@ -33,8 +33,12 @@ function radars = build_radar_table_rev1(app, sel)
 %                      (one radar)
 %     blank_source_serial  the record the note came from ("" for none)
 %
+%   radars = build_radar_table_rev1(app, sel, missing_height_ok=serials)
+%   lets the listed records through with no antenna height (NaN), for a
+%   height override list to fill.
+%
 %   Errors with retune:radarTable when a record lacks a location, a
-%   frequency, or an antenna height, and with retune:duplicateSerial when a
+%   frequency, or an antenna height (outside missing_height_ok), and with retune:duplicateSerial when a
 %   serial appears twice (red team RT-06).
 %
 %   Built-ins: findgroups, accumarray, regexprep, graph, conncomp, table.
@@ -42,11 +46,12 @@ function radars = build_radar_table_rev1(app, sel)
 arguments
     app
     sel table
+    opts.missing_height_ok (:, 1) string = strings(0, 1)
 end
 
 bad_loc = ~isfinite(sel.XLatDD) | ~isfinite(sel.XLonDD);
 bad_freq = ~isfinite(sel.FRQMHz);
-bad_h = ~isfinite(sel.AntHeightM);
+bad_h = ~isfinite(sel.AntHeightM) & ~ismember(strtrim(sel.SER), strtrim(opts.missing_height_ok));
 if any(bad_loc | bad_freq | bad_h)
     error("retune:radarTable", ...
         "%d records lack a location, %d a frequency, %d an antenna height (first serial: %s).", ...
