@@ -96,6 +96,22 @@ classdef test_run_inventory_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(b, a);
         end
 
+        function channelPairOption(testCase)
+            % The synthetic GMF files FAA 000001 (2705 MHz) and FAA 000002
+            % (2715 MHz) as ASR-9 records 0.001 deg apart (one site). With a
+            % 10 MHz pair spacing for ASR-9 they count as one channel: by
+            % hand, FAA 000001 stays at 2705 MHz naming FAA 000002, which
+            % goes to clean_gmf_channel_pairs_m2.csv. Off by default.
+            out = fullfile(testCase.tmp, "out_p");
+            a = run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="m0");
+            b = run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="m2", ...
+                merge_pair_mhz=10, merge_pair_types="ASR-9");
+            testCase.verifyEqual(height(b), height(a) - 1);
+            k = b(strtrim(b.gmf_serial) == "FAA 000001", :);
+            testCase.verifyEqual(k.merged_serials, "FAA 000002");
+            testCase.verifyTrue(isfile(fullfile(out, "clean_gmf_channel_pairs_m2.csv")));
+        end
+
         function readerMissingColumnErrors(testCase)
             gmf = make_synthetic_gmf_rev1();
             gmf.XEQ = [];

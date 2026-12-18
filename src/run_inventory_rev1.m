@@ -34,6 +34,12 @@ function [radars, sites, out_csv] = run_inventory_rev1(app, xlsx_file, equip_map
 %                    record above it stops the run with
 %                    retune:antennaHeight (add it to the override list).
 %                    Inf (default): no bound
+%     merge_pair_mhz, merge_pair_types  above 0: two records of a listed
+%                    radar type at one site filed merge_pair_mhz apart count
+%                    as one channel, the lower one kept naming its partner
+%                    in merged_serials (merge_channel_pairs_rev1); partners
+%                    go to clean_gmf_channel_pairs_<run_id>.csv. Off (0) by
+%                    default.
 %     merge_half_mhz_pairs  true: records filed at f-0.5 and f+0.5 MHz at
 %                    one site count as one channel at f, before the site
 %                    rules (merge_half_mhz_pairs_rev1); the partners
@@ -71,6 +77,8 @@ arguments
     opts.height_override_csv (1,1) string = ""
     opts.max_ant_height_m (1,1) double = Inf
     opts.merge_half_mhz_pairs (1,1) logical = false
+    opts.merge_pair_mhz (1,1) double {mustBeNonnegative} = 0
+    opts.merge_pair_types (1,:) string = string.empty
     opts.near_agency_km (1,1) double {mustBeNonnegative} = 0
 end
 
@@ -124,6 +132,13 @@ dropped_half = radars([], :);
 if opts.merge_half_mhz_pairs
     [radars, dropped_half] = merge_half_mhz_pairs_rev1(app, radars);
 end
+dropped_pair = radars([], :);
+if opts.merge_pair_mhz > 0
+    if isempty(opts.merge_pair_types)
+        error("retune:channelPairs", "merge_pair_mhz needs merge_pair_types (the radar types it applies to).");
+    end
+    [radars, dropped_pair] = merge_channel_pairs_rev1(app, radars, opts.merge_pair_mhz, opts.merge_pair_types);
+end
 shared = strings(0, 1);
 together = strings(0, 1);
 if strlength(opts.shared_locations_csv) > 0
@@ -149,6 +164,9 @@ end
 writetable(outside, fullfile(out_folder, "clean_gmf_outside_scope_" + opts.run_id + ".csv"));
 if height(dropped) > 0
     writetable(dropped, fullfile(out_folder, "clean_gmf_dropped_" + opts.run_id + ".csv"));
+end
+if height(dropped_pair) > 0
+    writetable(dropped_pair, fullfile(out_folder, "clean_gmf_channel_pairs_" + opts.run_id + ".csv"));
 end
 if height(dropped_half) > 0
     writetable(dropped_half, fullfile(out_folder, "clean_gmf_half_mhz_" + opts.run_id + ".csv"));
