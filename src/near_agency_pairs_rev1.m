@@ -1,6 +1,9 @@
 function pairs = near_agency_pairs_rev1(app, radars, max_km)
 %near_agency_pairs_rev1  Records of one family from different agencies closer than a distance.
 %
+%   Superseded by near_agency_pairs_rev2 (all_agencies option); kept for
+%   reproducibility.
+%
 %   pairs = near_agency_pairs_rev1(app, radars, max_km) returns every pair
 %   of records in radars with the same family and different agencies
 %   whose distance on the WGS84 ellipsoid is below max_km. Such a pair
