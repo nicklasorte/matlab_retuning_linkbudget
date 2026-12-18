@@ -30,6 +30,8 @@ function [radars, sites, out_csv] = run_inventory_rev1(app, xlsx_file, equip_map
 %                    source columns: GMF antenna heights to replace
 %                    (apply_height_overrides_rev1); "" (default) uses the
 %                    GMF heights
+%                    A record with no GMF height passes step 1 only
+%                    when this list gives it a height.
 %     max_ant_height_m  upper bound on antenna height after overrides; a
 %                    record above it stops the run with
 %                    retune:antennaHeight (add it to the override list).
@@ -119,9 +121,23 @@ gmf = read_gmf_excel_rev1(app, xlsx_file, extra_text=["AGN", "NOT"]);   % blanki
 gmf = clean_gmf_rev1(app, gmf);
 gmf = name_systems_rev1(app, gmf, system_names);
 [sel, outside] = select_radars_rev1(app, gmf, equip_map, exclude);
-radars = build_radar_table_rev1(app, sel);
+% Records with no GMF height may pass when the override list gives one.
+listed = strings(0, 1);
+if strlength(opts.height_override_csv) > 0 && isfile(opts.height_override_csv)
+    io = detectImportOptions(opts.height_override_csv, Delimiter=",");
+    io = setvartype(io, "string");
+    io.SelectedVariableNames = intersect("gmf_serial", io.VariableNames);
+    if ~isempty(io.SelectedVariableNames)
+        listed = strtrim(readtable(opts.height_override_csv, io).gmf_serial);
+    end
+end
+radars = build_radar_table_rev1(app, sel, missing_height_ok=listed);
 if strlength(opts.height_override_csv) > 0
     radars = apply_height_overrides_rev1(app, radars, opts.height_override_csv, max_height_m=opts.max_ant_height_m);
+end
+if any(~isfinite(radars.ant_height_m))
+    error("retune:radarTable", "%d records have no antenna height after the overrides (first serial: %s).", ...
+        nnz(~isfinite(radars.ant_height_m)), radars.gmf_serial(find(~isfinite(radars.ant_height_m), 1)));
 end
 tall = radars.ant_height_m > opts.max_ant_height_m;
 if any(tall)
