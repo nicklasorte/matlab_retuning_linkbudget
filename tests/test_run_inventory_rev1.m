@@ -237,6 +237,21 @@ classdef test_run_inventory_rev1 < matlab.unittest.TestCase
                 "retune:nearAgencyPair");
         end
 
+        function nearAllAgenciesStops(testCase)
+            % Nick, December 18, 2026, 14:15: "Apply the 1 km rule to all
+            % radars." With near_all_agencies, two sites of one family and
+            % one agency also count. The synthetic laydown has more than one
+            % ATC site, all within 20,000 km (half the Earth's
+            % circumference), so 20,000 km stops; without the option the
+            % same limit stops only if two agencies share a family, which
+            % the default map doesn't have (by hand: one agency per type).
+            out = fullfile(testCase.tmp, "out_all");
+            run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="a0", near_agency_km=20000);
+            testCase.verifyError(@() run_inventory_rev1([], testCase.xlsx, testCase.map_csv, out, run_id="a1", ...
+                near_agency_km=20000, near_all_agencies=true), "retune:nearAgencyPair");
+            testCase.verifyTrue(isfile(fullfile(out, "clean_gmf_near_agency_a1.csv")));
+        end
+
         function nearAgencyPairsByHand(testCase)
             % Records 1 (ATC, FAA, 0 N 0 E), 2 (ATC, Air Force, 0 N
             % 0.005 E, about 0.557 km east), 3 (NEXRAD, Commerce, 0 N

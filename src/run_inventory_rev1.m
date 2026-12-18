@@ -53,6 +53,9 @@ function [radars, sites, out_csv] = run_inventory_rev1(app, xlsx_file, equip_map
 %                    clean_gmf_near_agency_<run_id>.csv; they may be one
 %                    radar filed twice, so exclude one record of each
 %                    pair. 0 (default): no check
+%     near_all_agencies  true: the near_agency_km check also pairs
+%                    records of one agency at different sites
+%                    (near_agency_pairs_rev2 all_agencies); false (default)
 %     allow_conflicts  false (default) stops with retune:siteConflicts after
 %                    writing clean_gmf_conflicts_<run_id>.csv when a
 %                    location has more than one site; true writes the
@@ -82,6 +85,7 @@ arguments
     opts.merge_pair_mhz (1,1) double {mustBeNonnegative} = 0
     opts.merge_pair_types (1,:) string = string.empty
     opts.near_agency_km (1,1) double {mustBeNonnegative} = 0
+    opts.near_all_agencies (1,1) logical = false
 end
 
 if strlength(opts.allowed_root) > 0
@@ -198,12 +202,12 @@ if height(conflicts) > 0
     lb_log_rev1(app, "Conflicts allowed for this run; see " + conflict_csv);
 end
 if opts.near_agency_km > 0
-    near = near_agency_pairs_rev1(app, radars, opts.near_agency_km);
+    near = near_agency_pairs_rev2(app, radars, opts.near_agency_km, all_agencies=opts.near_all_agencies);
     if height(near) > 0
         near_csv = fullfile(out_folder, "clean_gmf_near_agency_" + opts.run_id + ".csv");
         writetable(near, near_csv);
         error("retune:nearAgencyPair", ...
-            "%d record pairs of one family from different agencies are under %g km apart (may be one radar); exclude one record of each: %s", ...
+            "%d record pairs of one family at different sites or agencies are under %g km apart (may be one radar); exclude one record of each: %s", ...
             height(near), opts.near_agency_km, near_csv);
     end
 end
