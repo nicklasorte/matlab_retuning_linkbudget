@@ -105,6 +105,27 @@ classdef test_required_separation_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(ev.delta_f_required_mhz(ev.pair_id == 1), 6);
         end
 
+        function iNAtTheCriterionPasses(testCase)
+            % I/N equal to the criterion passes, on tune and at an offset.
+            % Receiver noise -115 dBm keeps every value a whole number, so
+            % the equality is exact. I/N without FDR = 90 - 2 + 60 - L - 2 +
+            % 115 = 261 - L, criterion 0 dB, FDR = 2*df.
+            %   Pair 1, L = 261 dB: 0 dB on tune: passes, 0 MHz, no row.
+            %   Pair 3, L = 249 dB: 12 dB; at 5 MHz 2 dB (fails), at 6 MHz
+            %   exactly 0 dB (passes): 6 MHz, not 7, with margin 0 dB.
+            cfg_e = testCase.cfg;
+            cfg_e.systems.rx_noise_dbm(cfg_e.systems.radar_type == "WSR-88D") = -115;
+            q = testCase.p([1 3], :);
+            q.pathloss_db = [261; 249];
+            [rows, ev] = required_separation_rev1([], q, cfg_e, testCase.curves, testCase.otr);
+            testCase.assertEqual(ev.i_n_no_fdr_db, [0; 12]);        % exact, or the test shows nothing
+            testCase.verifyEqual(ev.basis(1), "on_tune_ok");
+            testCase.verifyEqual(ev.delta_f_required_mhz, [0; 6]);
+            testCase.verifyEqual(rows.pair_id, 3);
+            testCase.verifyEqual(rows.i_n_at_rfs_db, 0);
+            testCase.verifyEqual(rows.margin_at_rfs_db, 0);
+        end
+
         function onTuneOkHasNoRow(testCase)
             % Row 2: 10.99 - 20 = -9.01 dB on tune: 0 MHz, no row.
             [rows, ev] = required_separation_rev1([], testCase.p, testCase.cfg, testCase.curves, testCase.otr);

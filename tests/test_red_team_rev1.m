@@ -117,10 +117,15 @@ classdef test_red_team_rev1 < matlab.unittest.TestCase
         function rt07OutsideScopeCounted(testCase)
             % Named radars outside the service and agency filter: the Air
             % Force WSR-88D (row 10) and the FAA-owned WSR-88D (row 13).
-            % Expected: 2 records, both WSR-88D.
+            % Expected: 2 records, both WSR-88D, with that reason. The table
+            % also lists in-scope records of another system under their own
+            % reason (1 here); every row has one of the two reasons.
             [~, outside] = select_radars_rev1([], testCase.g, testCase.map);
-            testCase.verifyEqual(sum(outside.n_records), 2);
-            testCase.verifyEqual(unique(outside.system_name), "WSR-88D");
+            k = outside.reason == "outside service and agency filter";
+            testCase.verifyEqual(sum(outside.n_records(k)), 2);
+            testCase.verifyEqual(unique(outside.system_name(k)), "WSR-88D");
+            testCase.verifyEqual(sum(outside.n_records(~k)), 1);
+            testCase.verifyEqual(unique(outside.reason(~k)), "in scope, other system");
         end
 
         function rt08OutFolderMustBeUnderAllowedRoot(testCase)
