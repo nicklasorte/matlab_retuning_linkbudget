@@ -98,6 +98,29 @@ classdef test_build_radar_table_rev1 < matlab.unittest.TestCase
             testCase.verifyEqual(max(radars.site_id), 5);       % no new site: 5 as before
         end
 
+        function samePointOtherCityIsOneRadar(testCase)
+            % A radar filed under two names is one radar: later steps group
+            % records by site, type and location key, so the key is one too.
+            % The first record in GMF order gives it, whatever order the rows
+            % come in and even when its frequency is the higher one.
+            s = testCase.sel;
+            r1 = s(s.SER == "FAA 000001", :);
+            r2 = r1;
+            r2.SER = "FAA 000098";
+            r2.XALClean = r1.XALClean + " AHP";
+            r2.GmfRow = max(s.GmfRow) + 1;                      % filed later in the pull
+            r2.FRQMHz = r1.FRQMHz - 1;                          % sorts first by frequency
+            radars = build_radar_table_rev1([], [r2; s]);
+            alone = build_radar_table_rev1([], s);
+            in = ismember(radars.gmf_serial, ["FAA 000001", "FAA 000098"]);
+            want = alone.location_key(alone.gmf_serial == "FAA 000001");
+            testCase.verifyEqual(radars.location_key(in), [want; want]);
+            testCase.verifyFalse(any(radars.dup_location(in)));
+            % Every other record keeps its key.
+            [~, a, b] = intersect(alone.gmf_serial, radars.gmf_serial);
+            testCase.verifyEqual(radars.location_key(b), alone.location_key(a));
+        end
+
         function samePointOtherTypeStaysApart(testCase)
             % Two radar types at one point are two radars.
             s = testCase.sel;

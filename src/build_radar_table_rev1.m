@@ -21,6 +21,8 @@ function radars = build_radar_table_rev1(app, sel, opts)
 %                      radar type at the same point (under about 1 m,
 %                      5 decimal places of a degree) are one site whatever
 %                      the city name: a radar filed twice under two names.
+%                      Its records share the location key of the first one
+%                      in GMF order.
 %     n_records_at_site  records sharing site_id
 %     num_ant_heights  distinct heights in the GMF XAH field
 %     dup_location     more than one site shares location_key (two ASRs at
@@ -97,6 +99,13 @@ counts = accumarray(site_id, 1);
 radars.site_id = site_id;
 radars.n_records_at_site = counts(site_id);
 radars.num_ant_heights = sel.NumAntHeights;
+% One site, one location key: a radar filed under two names keeps the name of
+% its first record in GMF order, so the steps that group records by site,
+% type and location key see one radar, not two. Built-ins considered:
+% splitapply (needs a cell for text); accumarray finds the first rows.
+[~, by_row] = sort(radars.gmf_row);
+first_row = accumarray(site_id(by_row), by_row, [], @(r) r(1));
+radars.location_key = radars.location_key(first_row(site_id));
 
 % More than one site at one location key.
 loc = findgroups(radars.location_key);
