@@ -11,9 +11,13 @@ function [t, n] = promote_screen_misses_rev1(app, t)
 %
 %   Built-ins: logical indexing.
 
-arguments
+arguments (Input)
     app
     t table
+end
+arguments (Output)
+    t table
+    n (1, 1) {mustBeInteger, mustBeNonnegative}
 end
 miss = logical(t.dropped_check) & ~logical(t.within_se) & t.pathloss_db < t.rpl_db;
 n = sum(miss);

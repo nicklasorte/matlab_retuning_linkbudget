@@ -9,6 +9,10 @@ function h = stage_hash_rev1(varargin)
 %
 %   Built-ins: jsonencode, table2struct, java.security.MessageDigest.
 
+arguments (Repeating)
+    varargin    % any value that jsonencode takes, or a table
+end
+
 parts = strings(1, nargin);
 for k = 1:nargin
     v = varargin{k};

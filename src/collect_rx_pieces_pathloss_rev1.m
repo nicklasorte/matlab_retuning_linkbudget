@@ -9,12 +9,15 @@ function r = collect_rx_pieces_pathloss_rev1(app, pieces, map, sig, cache_dir)
 %
 %   Built-ins: none beyond table indexing; reads through pathloss_cache_rev1.
 
-arguments
+arguments (Input)
     app
     pieces table
     map table
     sig (1, 1) struct
     cache_dir (1, 1) string
+end
+arguments (Output)
+    r {must_be_path_losses(r)}
 end
 
 names = "rx_" + piece_file_key_rev1(pieces.rx_key);
@@ -45,4 +48,9 @@ end
 % -------------------------------------------------------------------------
 function [loss_db, elev_deg, mode_code] = refuse(tx, ~) %#ok<STOUT> errors before returning
 error("retune:pieceIncomplete", "A piece is missing %d paths; run run_rx_pieces_rev1 first.", size(tx, 1));
+end
+
+function must_be_path_losses(T)
+% Every pair has a path loss and both takeoff angles.
+must_have_numbers_rev1(T, ["pathloss_db", "elev_tx_deg", "elev_rx_deg"], -Inf, Inf)
 end

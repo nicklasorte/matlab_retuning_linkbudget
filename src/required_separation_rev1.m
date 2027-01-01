@@ -62,12 +62,16 @@ function [rows, evaluated] = required_separation_rev1(app, p, cfg, curves, otr)
 %
 %   Built-ins: ismember (lookups), find (grid search), unique.
 
-arguments
+arguments (Input)
     app
     p table
     cfg struct
     curves table
     otr table
+end
+arguments (Output)
+    rows {must_be_separations(rows)}
+    evaluated {must_be_separations(evaluated)}
 end
 
 n = height(p);
@@ -312,4 +316,9 @@ elseif islogical(v) || isnumeric(v)
 else
     error("retune:linkBudgetConfig", "cap_at_gmf_separation must be true or false.");
 end
+end
+
+function must_be_separations(T)
+% Separations at or above 0 MHz; NaN means that no separation solves the pair.
+must_have_numbers_rev1(T, ["delta_f_calculated_mhz", "delta_f_required_mhz"], 0, Inf, allow_nan=true)
 end

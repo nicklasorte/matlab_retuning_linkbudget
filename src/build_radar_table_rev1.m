@@ -45,10 +45,13 @@ function radars = build_radar_table_rev1(app, sel, opts)
 %
 %   Built-ins: findgroups, accumarray, regexprep, graph, conncomp, table.
 
-arguments
+arguments (Input)
     app
     sel table
     opts.missing_height_ok (:, 1) string = strings(0, 1)
+end
+arguments (Output)
+    radars {must_be_radar_table(radars)}
 end
 
 bad_loc = ~isfinite(sel.XLatDD) | ~isfinite(sel.XLonDD);
@@ -171,4 +174,13 @@ for k = unique(site_id(keep))'    % few joined sites; built-ins considered: none
     moved(in_site) = numel(unique(before(in_site))) > 1;
 end
 n_joined = nnz(moved);
+end
+
+function must_be_radar_table(T)
+% Locations on the globe and frequencies at or above 0 MHz. Antenna heights
+% aren't checked here: a listed record may have none until the override list
+% fills it.
+must_have_numbers_rev1(T, "lat_deg", -90, 90)
+must_have_numbers_rev1(T, "lon_deg", -180, 180)
+must_have_numbers_rev1(T, "gmf_freq_mhz", 0, Inf)
 end

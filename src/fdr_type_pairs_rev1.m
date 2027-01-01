@@ -18,9 +18,13 @@ function [otr, curves] = fdr_type_pairs_rev1(app, cfg)
 %
 %   Built-ins: none for FDR itself (FDR_itu_337); table and vertcat.
 
-arguments
+arguments (Input)
     app
     cfg struct
+end
+arguments (Output)
+    otr {must_be_otr(otr)}
+    curves {must_be_curves(curves)}
 end
 
 s = cfg.settings;
@@ -55,4 +59,12 @@ for i = 1:numel(tx_types)
 end
 curves = vertcat(parts{:});
 lb_log_rev1(app, sprintf("FDR: %d type pairs, %d separations each (0 to %g MHz)", n, numel(grid), s.rfs_max_mhz));
+end
+
+function must_be_otr(T)
+must_have_numbers_rev1(T, "otr_db", -Inf, Inf)
+end
+
+function must_be_curves(T)
+must_have_numbers_rev1(T, ["delta_f_mhz", "fdr_db"], -Inf, Inf)
 end

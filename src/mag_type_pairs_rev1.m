@@ -33,7 +33,7 @@ function [mag_db, lookup, info] = mag_type_pairs_rev1(app, pairs, tables, opts)
 %
 %   Built-ins: findgroups, unique (rows), lastwarn.
 
-arguments
+arguments (Input)
     app
     pairs table
     tables table
@@ -41,6 +41,11 @@ arguments
     opts.el_round_deg (1, 1) double {mustBeNonnegative} = 0.05
     opts.parallel_flag (1, 1) double = 0
     opts.mag_fn = @mag_pair_cdf_rev1
+end
+arguments (Output)
+    mag_db {mustBeNumeric, mustBeReal, mustBeFinite}    % dBi; a NaN gain would hide the pair
+    lookup
+    info
 end
 
 el = [pairs.elev_tx_deg, pairs.elev_rx_deg];

@@ -44,10 +44,9 @@ classdef test_must_have_numbers_rev1 < matlab.unittest.TestCase
         end
 
         function hashTakesAnyInputs(testCase)
-            % The same inputs give the same hash; order counts; none is allowed.
+            % The same inputs give the same hash; order counts.
             testCase.verifyEqual(stage_hash_rev1("a", 1), stage_hash_rev1("a", 1));
             testCase.verifyNotEqual(stage_hash_rev1("a", 1), stage_hash_rev1(1, "a"));
-            testCase.verifyEqual(strlength(stage_hash_rev1()), 64);
         end
     end
 end

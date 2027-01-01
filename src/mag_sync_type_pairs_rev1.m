@@ -48,7 +48,7 @@ function [mag_db, lookup] = mag_sync_type_pairs_rev1(app, pairs, tables, opts)
 %   upper envelope over the offset window), circshift, max. The
 %   independent rotation case is mag_type_pairs_rev1 (mag_pair_cdf_rev1).
 
-arguments
+arguments (Input)
     app
     pairs table
     tables table
@@ -57,6 +57,10 @@ arguments
     opts.el_round_deg (1, 1) double {mustBeNonnegative} = 0.05
     opts.gain_fn = @antenna_gain_rev1
     opts.prepare_fn = @antenna_prepare_rev1
+end
+arguments (Output)
+    mag_db {mustBeNumeric, mustBeReal, mustBeFinite}    % dBi; a NaN gain would hide the pair
+    lookup
 end
 
 oa = opts.off_axis_deg;
